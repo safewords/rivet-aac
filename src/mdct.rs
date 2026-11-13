@@ -82,8 +82,7 @@ impl Fft {
 
     fn run(&self, data: &mut [Cpx]) {
         let n = self.n;
-        for i in 0..n {
-            let j = self.bitrev[i];
+        for (i, &j) in self.bitrev.iter().enumerate() {
             if j > i {
                 data.swap(i, j);
             }

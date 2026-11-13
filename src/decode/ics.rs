@@ -248,7 +248,7 @@ pub(crate) fn decode(
 
     // section_data() (Table 17).
     let (len_bits, esc) = if info.short() { (3, 7) } else { (5, 31) };
-    for g in 0..num_groups {
+    for group_cb in ics.sfb_cb.iter_mut().take(num_groups) {
         let mut k = 0;
         while k < info.max_sfb {
             let cb = r.read(4)? as u8;
@@ -271,7 +271,7 @@ pub(crate) fn decode(
             if len == 0 || k + len > info.max_sfb {
                 return Err(invalid("section runs past max_sfb"));
             }
-            ics.sfb_cb[g][k..k + len].fill(cb);
+            group_cb[k..k + len].fill(cb);
             k += len;
         }
     }

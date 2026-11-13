@@ -132,8 +132,8 @@ impl ToolUse {
             _ => {}
         }
         self.kbd += u64::from(ics.info.window_shape);
-        for g in 0..ics.info.group_len.len() {
-            for &cb in &ics.sfb_cb[g][..ics.info.max_sfb] {
+        for group_cb in ics.sfb_cb.iter().take(ics.info.group_len.len()) {
+            for &cb in &group_cb[..ics.info.max_sfb] {
                 match cb {
                     ics::NOISE_HCB => self.noise_bands += 1,
                     ics::INTENSITY_HCB | ics::INTENSITY_HCB2 => self.intensity_bands += 1,
@@ -584,9 +584,9 @@ impl Decoder {
                         ms.present = r.read(2)? as u8;
                         match ms.present {
                             1 => {
-                                for g in 0..info.group_len.len() {
-                                    for sfb in 0..info.max_sfb {
-                                        ms.used[g][sfb] = r.bit()?;
+                                for group in ms.used.iter_mut().take(info.group_len.len()) {
+                                    for used in group.iter_mut().take(info.max_sfb) {
+                                        *used = r.bit()?;
                                     }
                                 }
                             }
