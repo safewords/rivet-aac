@@ -596,6 +596,14 @@ fn config_rejects_what_it_cannot_code() {
     assert!(Encoder::new(cfg(48_000, 9, 0)).is_err());
     assert!(Encoder::new(cfg(48_000, 2, 1_000_000)).is_err());
     assert!(Encoder::new(cfg(48_000, 2, 4_000)).is_err());
+    // HE-AAC, at the default bit rate and at one in range for its channels.
+    for (channels, bitrate) in [(0, 0), (7, 0), (7, 200_000), (9, 0), (255, 0)] {
+        let r = Encoder::with_profile(cfg(48_000, channels, bitrate), Profile::HeAac);
+        assert!(
+            matches!(r, Err(Error::Config(_))),
+            "{channels} channels at {bitrate} b/s"
+        );
+    }
     let e = Encoder::new(cfg(44_100, 6, 0)).unwrap();
     assert_eq!(e.channel_configuration(), 6);
     assert_eq!(e.audio_specific_config(), [0x12, 0x30]);
