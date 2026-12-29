@@ -222,12 +222,6 @@ impl FreqTables {
 
 /// `k0` and `k2` (4.6.18.3.2.1).
 pub(crate) fn band_limits(header: &SbrHeader, fs: u32) -> (usize, usize) {
-    let f = f64::from(fs);
-    let (start_min, stop_min) = match fs {
-        ..=31_999 => (nint(3000.0 * 128.0 / f), nint(6000.0 * 128.0 / f)),
-        32_000..=63_999 => (nint(4000.0 * 128.0 / f), nint(8000.0 * 128.0 / f)),
-        _ => (nint(5000.0 * 128.0 / f), nint(10000.0 * 128.0 / f)),
-    };
     const OFFSETS: [[i32; 16]; 6] = [
         [-8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7],
         [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 9, 11, 13],
@@ -236,6 +230,13 @@ pub(crate) fn band_limits(header: &SbrHeader, fs: u32) -> (usize, usize) {
         [-4, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 9, 11, 13, 16, 20],
         [-2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 9, 11, 13, 16, 20, 24],
     ];
+
+    let f = f64::from(fs);
+    let (start_min, stop_min) = match fs {
+        ..=31_999 => (nint(3000.0 * 128.0 / f), nint(6000.0 * 128.0 / f)),
+        32_000..=63_999 => (nint(4000.0 * 128.0 / f), nint(8000.0 * 128.0 / f)),
+        _ => (nint(5000.0 * 128.0 / f), nint(10000.0 * 128.0 / f)),
+    };
     let row = match fs {
         16_000 => 0,
         22_050 => 1,
@@ -327,9 +328,8 @@ fn master_table(
         return bad();
     }
     let vdk0 = region(k0, k1, num0);
-    let mut master = match cumulative(k0, &vdk0) {
-        Some(m) => m,
-        None => return bad(),
+    let Some(mut master) = cumulative(k0, &vdk0) else {
+        return bad();
     };
     if two_regions {
         let num1 = 2 * nint(bands * (k2f / k1 as f64).ln() / (2.0 * 2f64.ln() * warp));

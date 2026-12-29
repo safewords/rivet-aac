@@ -68,7 +68,10 @@ pub(crate) enum SbrTable {
 
 impl SbrTable {
     pub fn entries(self) -> (&'static [(u8, u32)], i32) {
-        use SbrTable::*;
+        use SbrTable::{
+            FEnv15, FEnv30, FEnvBal15, FEnvBal30, TEnv15, TEnv30, TEnvBal15, TEnvBal30, TNoise30,
+            TNoiseBal30,
+        };
         match self {
             TEnv15 => (&sbr::T_ENV_1_5DB, 60),
             FEnv15 => (&sbr::F_ENV_1_5DB, 60),
@@ -86,7 +89,10 @@ impl SbrTable {
     pub fn tree(self) -> &'static Tree {
         static TREES: OnceLock<Vec<Tree>> = OnceLock::new();
         let trees = TREES.get_or_init(|| {
-            use SbrTable::*;
+            use SbrTable::{
+                FEnv15, FEnv30, FEnvBal15, FEnvBal30, TEnv15, TEnv30, TEnvBal15, TEnvBal30,
+                TNoise30, TNoiseBal30,
+            };
             [
                 TEnv15,
                 FEnv15,
@@ -117,7 +123,9 @@ impl SbrTable {
 
     /// The table pair (time, frequency) of an envelope.
     pub fn envelope(amp_res_3db: bool, balance: bool) -> (SbrTable, SbrTable) {
-        use SbrTable::*;
+        use SbrTable::{
+            FEnv15, FEnv30, FEnvBal15, FEnvBal30, TEnv15, TEnv30, TEnvBal15, TEnvBal30,
+        };
         match (amp_res_3db, balance) {
             (false, false) => (TEnv15, FEnv15),
             (false, true) => (TEnvBal15, FEnvBal15),
@@ -129,7 +137,7 @@ impl SbrTable {
     /// The table pair (time, frequency) of a noise floor: the frequency
     /// tables are the 3 dB envelope ones (Table 4.A.78, Note 2).
     pub fn noise(balance: bool) -> (SbrTable, SbrTable) {
-        use SbrTable::*;
+        use SbrTable::{FEnv30, FEnvBal30, TNoise30, TNoiseBal30};
         if balance {
             (TNoiseBal30, FEnvBal30)
         } else {
@@ -155,7 +163,9 @@ pub(crate) enum PsTable {
 
 impl PsTable {
     pub fn entries(self) -> (&'static [(u8, u32)], i32) {
-        use PsTable::*;
+        use PsTable::{
+            IccDf, IccDt, IidDf, IidDfFine, IidDt, IidDtFine, IpdDf, IpdDt, OpdDf, OpdDt,
+        };
         match self {
             IidDf => (&ps::IID_DF, 14),
             IidDt => (&ps::IID_DT, 14),
@@ -173,7 +183,9 @@ impl PsTable {
     pub fn tree(self) -> &'static Tree {
         static TREES: OnceLock<Vec<Tree>> = OnceLock::new();
         let trees = TREES.get_or_init(|| {
-            use PsTable::*;
+            use PsTable::{
+                IccDf, IccDt, IidDf, IidDfFine, IidDt, IidDtFine, IpdDf, IpdDt, OpdDf, OpdDt,
+            };
             [
                 IidDf, IidDt, IidDfFine, IidDtFine, IccDf, IccDt, IpdDf, IpdDt, OpdDf, OpdDt,
             ]
@@ -200,6 +212,7 @@ mod tests {
 
     #[test]
     fn every_value_round_trips_through_its_codeword() {
+        use PsTable::*;
         use SbrTable::*;
         for t in [
             TEnv15,
@@ -228,7 +241,6 @@ mod tests {
             }
             assert!(t.code(lav + 1).is_none() && t.code(-lav - 1).is_none());
         }
-        use PsTable::*;
         for t in [
             IidDf, IidDt, IidDfFine, IidDtFine, IccDf, IccDt, IpdDf, IpdDt, OpdDf, OpdDt,
         ] {

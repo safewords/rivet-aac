@@ -6,7 +6,7 @@
 //! fused), so the compiled copies give bit-identical results and the codec's
 //! output does not depend on the CPU. On x86-64 a kernel is compiled twice,
 //! for the baseline (SSE2) and for AVX2, and the AVX2 copy runs when the
-//! CPU has it; elsewhere (AArch64 has NEON in its baseline) the one copy
+//! CPU has it; elsewhere (`AArch64` has NEON in its baseline) the one copy
 //! is used. The `force-scalar` feature keeps only the baseline copy.
 
 /// Defines `fn name(args)` whose body is compiled for the baseline and,

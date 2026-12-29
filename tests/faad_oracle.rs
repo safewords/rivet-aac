@@ -103,7 +103,7 @@ fn faad_decode(path: &Path) -> (Vec<f32>, u32, usize) {
     panic!("{}: no data chunk in faad's WAV", path.display());
 }
 
-/// The AudioSpecificConfig from an MP4's `esds` (14496-1 descriptors).
+/// The `AudioSpecificConfig` from an MP4's `esds` (14496-1 descriptors).
 fn esds_asc(file: &[u8]) -> Vec<u8> {
     let at = file
         .windows(4)
@@ -172,7 +172,7 @@ fn child<'a>(data: &'a [u8], path: &[&[u8; 4]]) -> &'a [u8] {
         boxes(d)
             .into_iter()
             .find(|(k, _)| k == *want)
-            .unwrap_or_else(|| panic!("no {:?}", want))
+            .unwrap_or_else(|| panic!("no {want:?}"))
             .1
     })
 }
@@ -389,7 +389,7 @@ fn tools_line(t: &ToolUse) -> String {
     )
 }
 
-/// An ADTS stream's access units and its AudioSpecificConfig fields:
+/// An ADTS stream's access units and its `AudioSpecificConfig` fields:
 /// `(object type, sampling index, channel configuration, units)`.
 fn adts_units(data: &[u8]) -> (u8, u8, u8, Vec<Vec<u8>>) {
     let (mut i, mut units, mut head) = (0, Vec::new(), None);
@@ -415,7 +415,7 @@ fn adts_units(data: &[u8]) -> (u8, u8, u8, Vec<Vec<u8>>) {
     (aot, sfi, cfg, units)
 }
 
-/// An AAC-LC AudioSpecificConfig that says, explicitly, that there is no
+/// An AAC-LC `AudioSpecificConfig` that says, explicitly, that there is no
 /// SBR (and so no PS): the backward-compatible sync extension with
 /// sbrPresentFlag 0 (ISO/IEC 14496-3 1.6.2.1). Without it a decoder may
 /// assume implicit SBR at the low rates, or implicit PS in mono, and
@@ -429,6 +429,10 @@ fn asc_without_sbr(sfi: u8, cfg: u8) -> Vec<u8> {
     v.to_be_bytes()[3..8].to_vec()
 }
 
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "called with byte string literals, which are references"
+)]
 fn mp4_box(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
     let mut b = ((body.len() + 8) as u32).to_be_bytes().to_vec();
     b.extend_from_slice(kind);
@@ -436,6 +440,10 @@ fn mp4_box(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
     b
 }
 
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "called with byte string literals, which are references"
+)]
 fn full_box(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
     mp4_box(kind, &[&[0u8; 4][..], body].concat())
 }
@@ -655,7 +663,7 @@ fn check_with(path: &Path, report: &mut Vec<String>, min_snr: f64) -> Ours {
     assert_eq!(ours.channels, channels, "{}: channels", path.display());
     let a = agreement(&ours.samples, &theirs, channels);
     let mut sorted = a.mapping.clone();
-    sorted.sort();
+    sorted.sort_unstable();
     assert_eq!(
         sorted,
         (0..channels).collect::<Vec<_>>(),
@@ -749,16 +757,20 @@ fn agrees_with_faad_on_committed_streams() {
         return;
     }
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
-    let mut paths: Vec<PathBuf> = std::fs::read_dir(&data)
-        .map(|d| d.map(|e| e.unwrap().path()).collect())
-        .unwrap_or_default();
+    let mut paths: Vec<PathBuf> =
+        std::fs::read_dir(&data).map_or_default(|d| d.map(|e| e.unwrap().path()).collect());
     paths.sort();
     // Copies, so faad's WAV lands in scratch rather than the source tree.
     let dir = scratch("committed");
     let mut cases = Vec::new();
     for path in paths {
         let name = path.file_name().unwrap().to_string_lossy().to_string();
-        if !(name.ends_with(".aac") || name.ends_with(".m4a")) {
+        #[allow(
+            clippy::case_sensitive_file_extension_comparisons,
+            reason = "the files are named in lower case"
+        )]
+        let ours = name.ends_with(".aac") || name.ends_with(".m4a");
+        if !ours {
             continue;
         }
         let copy = dir.join(&name);
@@ -785,9 +797,8 @@ fn agrees_with_faad_on_committed_streams() {
 #[test]
 fn he_aac_decodes_as_its_core() {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
-    let mut paths: Vec<PathBuf> = std::fs::read_dir(&data)
-        .map(|d| d.map(|e| e.unwrap().path()).collect())
-        .unwrap_or_default();
+    let mut paths: Vec<PathBuf> =
+        std::fs::read_dir(&data).map_or_default(|d| d.map(|e| e.unwrap().path()).collect());
     paths.retain(|p| p.file_name().unwrap().to_string_lossy().starts_with("he"));
     paths.sort();
     assert!(!paths.is_empty(), "no HE-AAC streams in tests/data");
@@ -945,7 +956,7 @@ fn agrees_with_faad_on_this_crates_encoder() {
 }
 
 /// Syntax no other encoder here is known to write, from this crate's
-/// encoder asked to exercise it: KBD windows (window_shape 1) in every
+/// encoder asked to exercise it: KBD windows (`window_shape` 1) in every
 /// frame, and pulse data in every long window. Both decoders must agree.
 #[test]
 fn agrees_with_faad_on_kbd_windows_and_pulses() {

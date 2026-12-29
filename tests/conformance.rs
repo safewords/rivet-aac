@@ -32,16 +32,15 @@ const PNS_WHOLE_LIMIT_DB: f64 = 0.25;
 const PNS_BLOCK_LIMIT_DB: f64 = 3.0;
 
 fn conformance_dir() -> Option<PathBuf> {
-    match std::env::var_os("AAC_CONFORMANCE_DIR") {
-        Some(d) => Some(PathBuf::from(d)),
-        None => {
-            assert!(
-                std::env::var_os("AAC_REQUIRE_CONFORMANCE").is_none(),
-                "AAC_REQUIRE_CONFORMANCE is set but AAC_CONFORMANCE_DIR is not"
-            );
-            eprintln!("AAC_CONFORMANCE_DIR not set: skipping the 14496-26 conformance streams");
-            None
-        }
+    if let Some(d) = std::env::var_os("AAC_CONFORMANCE_DIR") {
+        Some(PathBuf::from(d))
+    } else {
+        assert!(
+            std::env::var_os("AAC_REQUIRE_CONFORMANCE").is_none(),
+            "AAC_REQUIRE_CONFORMANCE is set but AAC_CONFORMANCE_DIR is not"
+        );
+        eprintln!("AAC_CONFORMANCE_DIR not set: skipping the 14496-26 conformance streams");
+        None
     }
 }
 
@@ -90,7 +89,7 @@ fn audio_stbl(file: &[u8]) -> &[u8] {
     panic!("no audio track");
 }
 
-/// The AudioSpecificConfig from the `esds` (ISO/IEC 14496-1 descriptors).
+/// The `AudioSpecificConfig` from the `esds` (ISO/IEC 14496-1 descriptors).
 fn esds_asc(stbl: &[u8]) -> Vec<u8> {
     let stsd = child(stbl, &[b"stsd"]).expect("stsd");
     let at = stsd.windows(4).position(|w| w == b"esds").expect("esds") + 8;
@@ -422,6 +421,10 @@ fn references(dir: &Path, stem: &str) -> Vec<PathBuf> {
         if one.exists() {
             return vec![one];
         }
+        #[allow(
+            clippy::case_sensitive_file_extension_comparisons,
+            reason = "the files are named in lower case"
+        )]
         let mut split: Vec<PathBuf> = std::fs::read_dir(dir)
             .unwrap()
             .map(|e| e.unwrap().path())
@@ -527,6 +530,10 @@ fn committed_he_aac_streams_decode_with_sbr_and_ps() {
     for path in paths {
         let name = path.file_name().unwrap().to_string_lossy().to_string();
         let file = std::fs::read(&path).unwrap();
+        #[allow(
+            clippy::case_sensitive_file_extension_comparisons,
+            reason = "the files are named in lower case"
+        )]
         let decode = |core_only: bool| {
             let (mut dec, units) = if name.ends_with(".m4a") {
                 let stbl = audio_stbl(&file);
@@ -572,9 +579,9 @@ fn committed_he_aac_streams_decode_with_sbr_and_ps() {
                     im += v * ph.sin();
                 }
                 if k >= 128 {
-                    high += re * re + im * im
+                    high += re * re + im * im;
                 } else {
-                    low += re * re + im * im
+                    low += re * re + im * im;
                 }
             }
         }

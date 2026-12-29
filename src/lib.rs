@@ -2,10 +2,10 @@
 //! and ISO/IEC 14496-3.
 //!
 //! - [`encode`]: an AAC-LC, HE-AAC and HE-AAC v2 encoder — raw access units
-//!   and the AudioSpecificConfig, or ADTS.
+//!   and the `AudioSpecificConfig`, or ADTS.
 //! - [`decode`]: an AAC-LC, HE-AAC and HE-AAC v2 decoder — ADTS or raw
-//!   access units with an AudioSpecificConfig; channel configurations 1–7
-//!   and program_config_element layouts; every AAC-LC tool (window shapes
+//!   access units with an `AudioSpecificConfig`; channel configurations 1–7
+//!   and `program_config_element` layouts; every AAC-LC tool (window shapes
 //!   and block switching, M/S, intensity stereo, PNS, TNS, pulse data),
 //!   spectral band replication and parametric stereo.
 //! - [`tables`]: the normative tables both share.

@@ -67,7 +67,7 @@ impl BandPsy {
         let n = swb.len() - 1;
         let hz_per_line = f64::from(rate) / (2.0 * m as f64);
         let barks: Vec<f64> = (0..n)
-            .map(|b| bark((f64::from(swb[b]) + f64::from(swb[b + 1])) * 0.5 * hz_per_line))
+            .map(|b| bark(f64::midpoint(f64::from(swb[b]), f64::from(swb[b + 1])) * hz_per_line))
             .collect();
         let mut spread = vec![0.0f32; n * n];
         for dst in 0..n {
@@ -210,10 +210,10 @@ impl AttackDetector {
     }
 }
 
-/// Group the eight short windows of an EIGHT_SHORT_SEQUENCE: windows share
+/// Group the eight short windows of an `EIGHT_SHORT_SEQUENCE`: windows share
 /// scalefactors while their energies stay within a factor of eight of the
 /// group's first window, and the attack window always opens a group of its
-/// own. Returns the window_group_length list.
+/// own. Returns the `window_group_length` list.
 pub(super) fn group_short_windows(energy: &[f32; 8], attack: Option<usize>) -> Vec<usize> {
     let mut groups = vec![1usize];
     let mut first = energy[0];
@@ -253,7 +253,7 @@ mod tests {
             .collect();
         let mut hits = 0;
         for z in tone.as_chunks::<1024>().0 {
-            hits += d.analyse(z).attack.is_some() as usize;
+            hits += usize::from(d.analyse(z).attack.is_some());
         }
         // The very first zone rises out of nothing; nothing after it may.
         assert!(hits <= 1, "{hits}");

@@ -216,6 +216,7 @@ mod tests {
 
     fn direct_mdct(z: &[f32]) -> Vec<f64> {
         let n = z.len();
+        #[allow(clippy::manual_midpoint, reason = "the formula of the standard")]
         let n0 = (n as f64 / 2.0 + 1.0) / 2.0;
         (0..n / 2)
             .map(|k| {
@@ -234,6 +235,7 @@ mod tests {
     /// The decoder's IMDCT of subclause 15.3.1.
     fn direct_imdct(spec: &[f32]) -> Vec<f64> {
         let n = spec.len() * 2;
+        #[allow(clippy::manual_midpoint, reason = "the formula of the standard")]
         let n0 = (n as f64 / 2.0 + 1.0) / 2.0;
         (0..n)
             .map(|i| {

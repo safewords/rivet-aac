@@ -162,17 +162,7 @@ fn parse_data(
     let t = &c.tables;
     let amp_res = c.header.amp_res;
     let mut e = ElementData::default();
-    if !stereo {
-        if r.bit()? {
-            r.skip(4)?;
-        }
-        let mut ch = channel(r, amp_res)?;
-        parse_dtdf(r, &mut ch)?;
-        ch.invf = parse_invf(r, t)?;
-        parse_envelope(r, &mut ch, t, false)?;
-        parse_noise(r, &mut ch, t, false)?;
-        e.channels.push(ch);
-    } else {
+    if stereo {
         if r.bit()? {
             r.skip(8)?;
         }
@@ -187,7 +177,7 @@ fn parse_data(
             parse_dtdf(r, &mut a)?;
             parse_dtdf(r, &mut b)?;
             a.invf = parse_invf(r, t)?;
-            b.invf = a.invf.clone();
+            b.invf.clone_from(&a.invf);
             parse_envelope(r, &mut a, t, false)?;
             parse_noise(r, &mut a, t, false)?;
             parse_envelope(r, &mut b, t, true)?;
@@ -206,6 +196,16 @@ fn parse_data(
             parse_noise(r, &mut b, t, false)?;
             e.channels = vec![a, b];
         }
+    } else {
+        if r.bit()? {
+            r.skip(4)?;
+        }
+        let mut ch = channel(r, amp_res)?;
+        parse_dtdf(r, &mut ch)?;
+        ch.invf = parse_invf(r, t)?;
+        parse_envelope(r, &mut ch, t, false)?;
+        parse_noise(r, &mut ch, t, false)?;
+        e.channels.push(ch);
     }
     for ch in &mut e.channels {
         if r.bit()? {
@@ -231,13 +231,12 @@ fn parse_data(
                     return Err(invalid("ps_data() runs past its extension"));
                 }
                 left -= used;
-                match ps {
-                    Some(ps) => e.ps = Some(ps),
+                if let Some(ps) = ps {
+                    e.ps = Some(ps);
+                } else {
                     // No PS header yet: the rest cannot be read.
-                    None => {
-                        r.skip(left)?;
-                        left = 0;
-                    }
+                    r.skip(left)?;
+                    left = 0;
                 }
             } else {
                 r.skip(left)?;
@@ -267,7 +266,7 @@ fn parse_grid(r: &mut BitReader, amp_res: &mut u8) -> Result<Grid> {
     let mut pointer = 0usize;
     let num_env;
     let mut freq_res;
-    let ptr_bits = |n: usize| -> u32 { usize::BITS - n.leading_zeros() }; // ceil(log2(n + 1))
+    let ptr_bits = |n: usize| -> u32 { n.bit_width() }; // ceil(log2(n + 1))
     match frame_class {
         FIXFIX => {
             num_env = 1usize << r.read(2)?;
@@ -378,6 +377,7 @@ fn parse_grid(r: &mut BitReader, amp_res: &mut u8) -> Result<Grid> {
         }
         vec![borders[0], borders[middle], borders[num_env]]
     };
+    #[allow(clippy::match_same_arms, reason = "one arm per row of the table of lA")]
     let l_a = match (frame_class, pointer) {
         (FIXFIX, _) | (_, 0) => -1,
         (VARFIX, 1) => -1,
@@ -419,6 +419,7 @@ fn parse_envelope(
 ) -> Result<()> {
     let amp_res = ch.amp_res;
     let (t_huff, f_huff) = SbrTable::envelope(amp_res == 1, balance);
+    #[allow(clippy::match_same_arms, reason = "one arm per case of the syntax")]
     let start_bits = match (balance, amp_res) {
         (true, 1) => 5,
         (true, _) => 6,
@@ -429,14 +430,14 @@ fn parse_envelope(
     for l in 0..ch.grid.num_env {
         let n = t.n(ch.grid.freq_res[l]);
         let mut v = Vec::with_capacity(n);
-        if !ch.df_env[l] {
+        if ch.df_env[l] {
+            for _ in 0..n {
+                v.push(t_huff.tree().decode(r)?);
+            }
+        } else {
             v.push(r.read(start_bits)? as i32);
             for _ in 1..n {
                 v.push(f_huff.tree().decode(r)?);
-            }
-        } else {
-            for _ in 0..n {
-                v.push(t_huff.tree().decode(r)?);
             }
         }
         ch.env.push(v);
@@ -455,14 +456,14 @@ fn parse_noise(
     ch.noise.clear();
     for l in 0..ch.grid.num_noise() {
         let mut v = Vec::with_capacity(t.nq());
-        if !ch.df_noise[l] {
+        if ch.df_noise[l] {
+            for _ in 0..t.nq() {
+                v.push(t_huff.tree().decode(r)?);
+            }
+        } else {
             v.push(r.read(5)? as i32);
             for _ in 1..t.nq() {
                 v.push(f_huff.tree().decode(r)?);
-            }
-        } else {
-            for _ in 0..t.nq() {
-                v.push(t_huff.tree().decode(r)?);
             }
         }
         ch.noise.push(v);
@@ -592,13 +593,7 @@ impl SbrChannel {
             let n = t.n(r);
             let d = &data.env[l];
             let mut v = vec![0i32; n];
-            if !data.df_env[l] {
-                let mut acc = 0;
-                for k in 0..n {
-                    acc += delta * d[k];
-                    v[k] = acc;
-                }
-            } else {
+            if data.df_env[l] {
                 let (prev, g_res): (&[i32], bool) = if l == 0 {
                     (&self.prev.e, self.prev.r)
                 } else {
@@ -623,6 +618,12 @@ impl SbrChannel {
                     };
                     v[k] = at(i) + delta * d[k];
                 }
+            } else {
+                let mut acc = 0;
+                for k in 0..n {
+                    acc += delta * d[k];
+                    v[k] = acc;
+                }
             }
             e.push(v);
         }
@@ -631,16 +632,16 @@ impl SbrChannel {
             let d = &data.noise[l];
             let nq = t.nq();
             let mut v = vec![0i32; nq];
-            if !data.df_noise[l] {
+            if data.df_noise[l] {
+                let prev: &[i32] = if l == 0 { &self.prev.q } else { &q[l - 1] };
+                for k in 0..nq {
+                    v[k] = prev.get(k).copied().unwrap_or(0) + delta * d[k];
+                }
+            } else {
                 let mut acc = 0;
                 for k in 0..nq {
                     acc += delta * d[k];
                     v[k] = acc;
-                }
-            } else {
-                let prev: &[i32] = if l == 0 { &self.prev.q } else { &q[l - 1] };
-                for k in 0..nq {
-                    v[k] = prev.get(k).copied().unwrap_or(0) + delta * d[k];
                 }
             }
             q.push(v);
@@ -663,22 +664,17 @@ impl SbrChannel {
             self.w[T_HFGEN + s] = out;
         }
         std::mem::swap(&mut self.y, &mut self.y_prev);
-        for row in self.y.iter_mut() {
-            *row = [Cplx::ZERO; 64];
-        }
+        self.y.fill([Cplx::ZERO; 64]);
         let (kx_prev, m_prev, l_temp) = (self.prev.kx, self.prev.m, self.prev.l_temp);
-        let (kx, m) = match frame {
-            Some(f) => {
-                self.hf(f, kx_prev);
-                let g = &f.data.grid;
-                self.prev.l_temp = (RATE * g.borders[g.num_env]).saturating_sub(SLOTS);
-                (f.tables.kx, f.tables.m)
-            }
-            None => {
-                // Upsampling only: every band of the low band passes.
-                self.prev.l_temp = 0;
-                (32, 0)
-            }
+        let (kx, m) = if let Some(f) = frame {
+            self.hf(f, kx_prev);
+            let g = &f.data.grid;
+            self.prev.l_temp = (RATE * g.borders[g.num_env]).saturating_sub(SLOTS);
+            (f.tables.kx, f.tables.m)
+        } else {
+            // Upsampling only: every band of the low band passes.
+            self.prev.l_temp = 0;
+            (32, 0)
         };
         self.prev.kx = kx;
         self.prev.m = m;
@@ -741,6 +737,15 @@ impl SbrChannel {
     /// HF generation (4.6.18.6) and adjustment (4.6.18.7) into `y`.
     #[allow(clippy::needless_range_loop)] // subband, envelope and slot indices, as the standard writes them
     fn hf(&mut self, f: &Frame, kx_prev: usize) {
+        /// The smoothing filter.
+        const H_SMOOTH: [f32; 5] = [
+            0.333_333_34,
+            0.301_502_83,
+            0.218_169_5,
+            0.115_163_83,
+            0.031_830_5,
+        ];
+
         let t = f.tables;
         let h = f.header;
         let d = f.data;
@@ -769,15 +774,15 @@ impl SbrChannel {
             }
             let det = phi[2][2] * phi[1][1];
             let dk = det.re - phi[1][2].norm_sqr() / (1.0 + 1e-6);
-            let a1 = if dk != 0.0 {
+            let a1 = if dk == 0.0 {
+                Cplx::ZERO
+            } else {
                 (phi[0][1] * phi[1][2] - phi[0][2] * phi[1][1]).scale(1.0 / dk)
-            } else {
-                Cplx::ZERO
             };
-            let a0 = if phi[1][1].re != 0.0 {
-                (phi[0][1] + a1 * phi[1][2].conj()).scale(-1.0 / phi[1][1].re)
-            } else {
+            let a0 = if phi[1][1].re == 0.0 {
                 Cplx::ZERO
+            } else {
+                (phi[0][1] + a1 * phi[1][2].conj()).scale(-1.0 / phi[1][1].re)
             };
             if a0.norm_sqr() < 16.0 && a1.norm_sqr() < 16.0 {
                 alpha0[k] = a0;
@@ -790,6 +795,10 @@ impl SbrChannel {
         for i in 0..nq {
             let mode = d.invf[i];
             let prev_mode = self.prev.invf.get(i).copied().unwrap_or(0);
+            #[allow(
+                clippy::match_same_arms,
+                reason = "one arm per case of the table of newBw"
+            )]
             let new_bw = match (prev_mode, mode) {
                 (_, 3) => 0.98,
                 (_, 2) => 0.9,
@@ -866,7 +875,7 @@ impl SbrChannel {
             }
             let hi = &t.table[1];
             for i in 0..n_high {
-                let mid = (hi[i + 1] + hi[i]) / 2;
+                let mid = usize::midpoint(hi[i + 1], hi[i]);
                 let step = (l as i32) >= g.l_a || self.prev.s_index[mid];
                 s_index_map[l][mid - kx] = s_index[i] && step;
             }
@@ -937,11 +946,11 @@ impl SbrChannel {
                     0.0
                 };
                 let ec = 1.0 + e_curr[l][mm];
-                gain[mm] = if !s_map[l][mm] {
+                gain[mm] = if s_map[l][mm] {
+                    (eo / ec * q / (1.0 + q)).sqrt()
+                } else {
                     let dl = if transient { 0.0 } else { 1.0 };
                     (eo / (ec * (1.0 + dl * q))).sqrt()
-                } else {
-                    (eo / ec * q / (1.0 + q)).sqrt()
                 };
             }
             let nl = t.limiter.len() - 1;
@@ -988,13 +997,6 @@ impl SbrChannel {
         }
 
         // Assembling (4.6.18.7.6): smoothing, noise and sinusoids.
-        const H_SMOOTH: [f32; 5] = [
-            0.333_333_34,
-            0.301_502_83,
-            0.218_169_5,
-            0.115_163_83,
-            0.031_830_5,
-        ];
         let h_sl = if h.smoothing_mode { 0 } else { 4 };
         let slots = stop - start;
         let mut g_temp = vec![[0.0f32; 64]; slots + 4];
@@ -1064,10 +1066,10 @@ impl SbrChannel {
         self.prev.s_index = [false; 64];
         let hi = &t.table[1];
         for i in 0..n_high {
-            self.prev.s_index[(hi[i + 1] + hi[i]) / 2] = s_index[i];
+            self.prev.s_index[usize::midpoint(hi[i + 1], hi[i])] = s_index[i];
         }
         self.prev.bw = bw;
-        self.prev.invf = d.invf.clone();
+        self.prev.invf.clone_from(&d.invf);
         self.prev.l_a = g.l_a;
         self.prev.num_env = le;
     }

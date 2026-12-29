@@ -1,7 +1,7 @@
 //! Stream configuration: the ADTS header (ISO/IEC 13818-7 subclause 6.2),
-//! the AudioSpecificConfig with its GASpecificConfig and SBR / PS
+//! the `AudioSpecificConfig` with its `GASpecificConfig` and SBR / PS
 //! signalling (ISO/IEC 14496-3 subclauses 1.6.2.1, 1.6.5 and 4.4.1), and
-//! the program_config_element (13818-7 Table 25).
+//! the `program_config_element` (13818-7 Table 25).
 
 use super::bits::BitReader;
 use crate::error::{Result, invalid, unsupported};
@@ -25,7 +25,7 @@ pub mod object_type {
 /// its AAC-LC core.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SbrSignal {
-    /// SBR is signalled: explicitly, in the AudioSpecificConfig (audio object
+    /// SBR is signalled: explicitly, in the `AudioSpecificConfig` (audio object
     /// type 5 or 29, or the backward-compatible sync extension).
     pub explicit_sbr: bool,
     /// Parametric stereo is signalled explicitly (object type 29, or the PS
@@ -35,13 +35,13 @@ pub struct SbrSignal {
     pub extension_rate: Option<u32>,
 }
 
-/// A parsed AudioSpecificConfig, reduced to what the AAC-LC core needs.
+/// A parsed `AudioSpecificConfig`, reduced to what the AAC-LC core needs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioSpecificConfig {
     /// The audio object type of the core: 2 for AAC-LC, including the core
     /// of an explicitly signalled HE-AAC stream.
     pub object_type: u8,
-    /// The core's sampling_frequency_index (the one its tables use).
+    /// The core's `sampling_frequency_index` (the one its tables use).
     pub sampling_index: u8,
     /// The core's sampling rate (an HE-AAC stream's output is the SBR
     /// tool's, `sbr.extension_rate`).
@@ -78,8 +78,15 @@ fn sampling(r: &mut BitReader) -> Result<(u8, u32)> {
 }
 
 impl AudioSpecificConfig {
+    /// Parse an `AudioSpecificConfig` (ISO/IEC 14496-3 1.6.2.1).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) when the data ends early or
+    /// holds a reserved value, [`Error::Unsupported`](crate::Error::Unsupported)
+    /// when it describes a stream this crate does not decode.
     pub fn parse(data: &[u8]) -> Result<Self> {
-        use object_type::*;
+        use object_type::{AAC_LC, AAC_LTP, AAC_MAIN, AAC_SSR, PS, SBR, USAC};
         let mut r = BitReader::new(data);
         let mut aot = object_type(&mut r)?;
         let (sampling_index, sample_rate) = sampling(&mut r)?;
@@ -183,7 +190,7 @@ pub struct AdtsHeader {
     pub protection_absent: bool,
     /// Whole frame, header included, in bytes.
     pub frame_length: usize,
-    /// raw_data_blocks in the frame (`number_of_raw_data_blocks_in_frame + 1`).
+    /// `raw_data_blocks` in the frame (`number_of_raw_data_blocks_in_frame + 1`).
     pub raw_data_blocks: usize,
 }
 
@@ -194,6 +201,11 @@ pub const ADTS_HEADER_BYTES: usize = 7;
 
 impl AdtsHeader {
     /// Parse the 7-byte fixed and variable header at the start of `data`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) when `data` is shorter than
+    /// the header, has no syncword or holds a value that cannot be.
     pub fn parse(data: &[u8]) -> Result<Self> {
         if data.len() < ADTS_HEADER_BYTES {
             return Err(invalid("ADTS header shorter than 7 bytes"));
@@ -236,8 +248,9 @@ impl AdtsHeader {
         Ok(header)
     }
 
-    /// Bytes of header before the first raw_data_block: 7, plus the CRC,
-    /// plus the raw_data_block positions of a multi-block protected frame.
+    /// Bytes of header before the first `raw_data_block`: 7, plus the CRC,
+    /// plus the `raw_data_block` positions of a multi-block protected frame.
+    #[must_use]
     pub fn header_len(&self) -> usize {
         if self.protection_absent {
             ADTS_HEADER_BYTES
@@ -247,12 +260,13 @@ impl AdtsHeader {
     }
 
     /// The audio object type the profile field signals.
+    #[must_use]
     pub fn object_type(&self) -> u8 {
         self.profile + 1
     }
 }
 
-/// Where a program_config_element puts its elements.
+/// Where a `program_config_element` puts its elements.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProgramConfig {
     pub element_instance_tag: u8,
@@ -269,9 +283,9 @@ pub struct ProgramConfig {
 }
 
 impl ProgramConfig {
-    /// Parse a program_config_element (Table 25). `byte_alignment()` inside
+    /// Parse a `program_config_element` (Table 25). `byte_alignment()` inside
     /// it is relative to the buffer the reader was made from, which is the
-    /// start of the AudioSpecificConfig or of the raw_data_block —
+    /// start of the `AudioSpecificConfig` or of the `raw_data_block` —
     /// `aligned_from_start` says whether that buffer start is where
     /// alignment counts from (always, as this crate reads both).
     pub(crate) fn parse(r: &mut BitReader, aligned_from_start: bool) -> Result<Self> {

@@ -161,6 +161,7 @@ pub const G234_4: [f64; 13] = [
 
 /// Table 8.48: the parameter band of each of the 71 hybrid bands (20 stereo
 /// bands), and whether its coefficients are conjugated (the starred rows).
+#[must_use]
 pub fn band_20(k: usize) -> (usize, bool) {
     #[rustfmt::skip]
     const LOW: [(usize, bool); 16] = [
@@ -180,6 +181,7 @@ pub fn band_20(k: usize) -> (usize, bool) {
 
 /// Table 8.49: the parameter band of each of the 91 hybrid bands (34 stereo
 /// bands), and whether its coefficients are conjugated.
+#[must_use]
 pub fn band_34(k: usize) -> (usize, bool) {
     #[rustfmt::skip]
     const LOW: [usize; 38] = [
@@ -305,7 +307,7 @@ mod tests {
             (&G234_4, 4),
             (&G12_2, 2),
         ] {
-            assert!((g[6] * q as f64 - 1.0).abs() < 1e-12);
+            assert!((g[6] * f64::from(q) - 1.0).abs() < 1e-12);
             for n in (0..13).filter(|&n| n != 6 && (n as i32 - 6) % q == 0) {
                 assert_eq!(g[n], 0.0, "Q {q}, tap {n}");
             }

@@ -169,7 +169,7 @@ impl RefDecoder {
         // section_data()
         let (len_bits, esc) = if short { (3, 7) } else { (5, 31) };
         let mut band_cb = vec![vec![0u8; ics.max_sfb]; ngroups];
-        for cbs in band_cb.iter_mut() {
+        for cbs in &mut band_cb {
             let mut k = 0;
             while k < ics.max_sfb {
                 let cb = r.get(4) as u8;
@@ -289,7 +289,7 @@ impl RefDecoder {
                     assert_ne!(mode, 3, "reserved ms_mask_present");
                     let mut ms = vec![vec![mode == 2; nswb]; ngroups];
                     if mode == 1 {
-                        for row in ms.iter_mut() {
+                        for row in &mut ms {
                             for v in row.iter_mut().take(info.max_sfb) {
                                 *v = r.get(1) == 1;
                             }
@@ -527,7 +527,7 @@ fn music_with(rate: u32, len: usize, seed: u32, noise: f32) -> Vec<f32> {
                 * (1.0 + 0.004 * (2.0 * PI * 5.0 * t).sin());
             let mut v = 0.0;
             for h in 1..=8 {
-                v += (2.0 * PI * f0 * h as f64 * t).sin() / h as f64;
+                v += (2.0 * PI * f0 * f64::from(h) * t).sin() / f64::from(h);
             }
             lp = 0.9 * lp + 0.1 * rng.next();
             (0.25 * env * v) as f32 + noise * lp
@@ -966,7 +966,7 @@ fn faad_decodes_every_rate_bit_rate_and_layout_without_errors() {
         );
         assert!(worst > 1.0, "{rate}/{channels}/{bitrate}: {worst}");
         let mut sorted = mapping.clone();
-        sorted.sort();
+        sorted.sort_unstable();
         sorted.dedup();
         assert_eq!(sorted.len(), n, "{rate}/{channels}/{bitrate}: {mapping:?}");
     }

@@ -64,7 +64,9 @@ fn main() {
         });
         let mut h = 0xcbf2_9ce4_8422_2325u64;
         let bytes: usize = aus.iter().map(Vec::len).sum();
-        aus.iter().for_each(|a| fnv(&mut h, a.iter().copied()));
+        for a in &aus {
+            fnv(&mut h, a.iter().copied());
+        }
         println!(
             "encode  {name:<9} {:7.1} x realtime ({:.0} kb/s, stream hash {h:016x})",
             secs / t,

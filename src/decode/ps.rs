@@ -251,7 +251,7 @@ impl HybridFilters {
                 .map(|q| {
                     let mut f = [Cplx::ZERO; 13];
                     for (n, c) in f.iter_mut().enumerate() {
-                        let v = g[n] * (PI * q as f64 * (n as f64 - 6.0)).cos();
+                        let v = g[n] * (PI * f64::from(q) * (n as f64 - 6.0)).cos();
                         *c = Cplx::new(v as f32, 0.0);
                     }
                     f
@@ -490,7 +490,7 @@ fn map_to(v: &[i32], bands34: bool, count: usize) -> Vec<i32> {
     }
     t::MAP_20_TO_34
         .iter()
-        .map(|&(a, b)| (to20[a] + to20[b]) / 2)
+        .map(|&(a, b)| i32::midpoint(to20[a], to20[b]))
         .collect()
 }
 
@@ -559,7 +559,7 @@ impl PsDecoder {
                     .iter()
                     .map(|(terms, div)| {
                         let mut h = [Cplx::ZERO; 4];
-                        for &(i, w) in terms.iter() {
+                        for &(i, w) in *terms {
                             for (c, v) in h.iter_mut().zip(old[i]) {
                                 *c += v.scale(w as f32);
                             }
@@ -684,7 +684,7 @@ impl PsDecoder {
             hybrid_synthesis(cfg, &rrow, &mut right[l]);
         }
         if let Some(p) = positions.last() {
-            self.h_last = p.1.clone();
+            self.h_last.clone_from(&p.1);
             self.h_last.resize(34, [Cplx::ZERO; 4]);
         }
     }
@@ -699,7 +699,7 @@ impl PsDecoder {
         let nr_ipd = t::NR_IPDOPD_PAR[usize::from(h.iid_mode)];
         let iid = if h.enable_iid {
             let v = undelta(&d.iid[e], d.iid_dt[e], &self.iid_prev, None);
-            self.iid_prev = v.clone();
+            self.iid_prev.clone_from(&v);
             v
         } else {
             self.iid_prev = vec![0; nr_iid];
@@ -707,7 +707,7 @@ impl PsDecoder {
         };
         let icc = if h.enable_icc {
             let v = undelta(&d.icc[e], d.icc_dt[e], &self.icc_prev, None);
-            self.icc_prev = v.clone();
+            self.icc_prev.clone_from(&v);
             v
         } else {
             self.icc_prev = vec![0; nr_icc];
@@ -716,8 +716,8 @@ impl PsDecoder {
         let (ipd, opd) = if d.enable_ipdopd {
             let ipd = undelta(&d.ipd[e], d.ipd_dt[e], &self.ipd_prev, Some(8));
             let opd = undelta(&d.opd[e], d.opd_dt[e], &self.opd_prev, Some(8));
-            self.ipd_prev = ipd.clone();
-            self.opd_prev = opd.clone();
+            self.ipd_prev.clone_from(&ipd);
+            self.opd_prev.clone_from(&opd);
             (ipd, opd)
         } else {
             self.ipd_prev = vec![0; nr_ipd];
@@ -750,23 +750,17 @@ impl PsDecoder {
             };
             let rho = t::ICC[icc[b].clamp(0, 7) as usize];
             let c = 10f64.powf(iid_db / 20.0);
-            let (h11, h12, h21, h22) = if !rb {
-                let c1 = 2f64.sqrt() / (1.0 + c * c).sqrt();
-                let c2 = 2f64.sqrt() * c / (1.0 + c * c).sqrt();
-                let alpha = 0.5 * rho.acos();
-                let beta = alpha * (c1 - c2) / 2f64.sqrt();
-                (
-                    (alpha + beta).cos() * c2,
-                    (beta - alpha).cos() * c1,
-                    (alpha + beta).sin() * c2,
-                    (beta - alpha).sin() * c1,
-                )
-            } else {
+            let (h11, h12, h21, h22) = if rb {
                 let rho = rho.max(0.05);
-                let mut alpha = if c != 1.0 {
-                    0.5 * (2.0 * c * rho / (c * c - 1.0)).atan()
-                } else {
+                #[allow(
+                    clippy::float_cmp,
+                    reason = "0 dB comes out as 1 itself, the one value that would divide by zero"
+                )]
+                let equal = c == 1.0;
+                let mut alpha = if equal {
                     PI / 4.0
+                } else {
+                    0.5 * (2.0 * c * rho / (c * c - 1.0)).atan()
                 };
                 alpha -= (alpha / (PI / 2.0)).floor() * (PI / 2.0);
                 let mu = 1.0 + (4.0 * rho * rho - 4.0) / (c + 1.0 / c).powi(2);
@@ -777,6 +771,17 @@ impl PsDecoder {
                     s2 * alpha.sin() * gamma.cos(),
                     -s2 * alpha.sin() * gamma.sin(),
                     s2 * alpha.cos() * gamma.sin(),
+                )
+            } else {
+                let c1 = 2f64.sqrt() / (1.0 + c * c).sqrt();
+                let c2 = 2f64.sqrt() * c / (1.0 + c * c).sqrt();
+                let alpha = 0.5 * rho.acos();
+                let beta = alpha * (c1 - c2) / 2f64.sqrt();
+                (
+                    (alpha + beta).cos() * c2,
+                    (beta - alpha).cos() * c1,
+                    (alpha + beta).sin() * c2,
+                    (beta - alpha).sin() * c1,
                 )
             };
             let mut hv = [h11, h12, h21, h22].map(|v| Cplx::new(v as f32, 0.0));
@@ -820,8 +825,8 @@ fn hybrid_index(cfg: Config, q: usize, sub: usize) -> usize {
         match (q, sub) {
             (0, 0) => 2,
             (0, 1) => 3,
-            (0, 2) | (0, 5) => 4,
-            (0, 3) | (0, 4) => 5,
+            (0, 2 | 5) => 4,
+            (0, 3 | 4) => 5,
             (0, 6) => 0,
             (0, 7) => 1,
             (1, 0) => 7,

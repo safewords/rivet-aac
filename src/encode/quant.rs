@@ -11,7 +11,7 @@
 //! error then corrects it by a step or two. Bands that may be dropped
 //! entirely (energy below the allowed noise) are zeroed.
 //!
-//! The quantizer itself is Annex C.7.4's: x_quant = int(|x|^(3/4) *
+//! The quantizer itself is Annex C.7.4's: `x_quant` = int(|x|^(3/4) *
 //! 2^(-3/16 * (sf - 100)) + 0.4054).
 
 use std::sync::OnceLock;
@@ -41,7 +41,7 @@ fn pow43() -> &'static [f32] {
 #[derive(Clone, Debug)]
 pub(super) struct Layout {
     pub seq: WindowSequence,
-    /// window_group_length; `[1]` for the long sequences.
+    /// `window_group_length`; `[1]` for the long sequences.
     pub group_len: Vec<usize>,
     /// Band offsets of one window.
     pub swb: &'static [u16],
@@ -68,7 +68,7 @@ impl Layout {
         base + usize::from(self.swb[sfb]) * len..base + usize::from(self.swb[sfb + 1]) * len
     }
 
-    /// The 7-bit scale_factor_grouping field: bit `7 - w` set when window
+    /// The 7-bit `scale_factor_grouping` field: bit `7 - w` set when window
     /// `w` continues the previous window's group (subclause 8.3.4).
     pub fn grouping_bits(&self) -> u32 {
         let mut bits = 0u32;
@@ -164,7 +164,7 @@ impl ChannelFrame {
 }
 
 /// A channel's quantized frame and everything needed to write its
-/// individual_channel_stream.
+/// `individual_channel_stream`.
 #[derive(Clone, Default)]
 pub(super) struct Quantized {
     /// Signed quantized values, interleaved like `ChannelFrame::coef`.
@@ -178,8 +178,8 @@ pub(super) struct Quantized {
     pub global_gain: i32,
     /// Per group, set by [`Quantized::finish`].
     pub sections: Vec<Vec<Section>>,
-    /// Bits of the ICS body: global_gain, section data, scalefactors, the
-    /// three tool flags and the spectral data (ics_info excluded).
+    /// Bits of the ICS body: `global_gain`, section data, scalefactors, the
+    /// three tool flags and the spectral data (`ics_info` excluded).
     pub body_bits: usize,
 }
 
@@ -254,7 +254,7 @@ fn min_sf_for(max_abs: f32) -> i32 {
 impl Quantized {
     /// Quantize every band of `cf` against `allowed[band]` noise energy.
     /// Chooses scalefactors and zeroes bands, but not the sections: those
-    /// depend on max_sfb, which a channel pair shares ([`Quantized::finish`]).
+    /// depend on `max_sfb`, which a channel pair shares ([`Quantized::finish`]).
     pub fn quantize(cf: &ChannelFrame, noise_scale: f32) -> Self {
         let layout = &cf.layout;
         let nswb = layout.num_swb();
@@ -300,8 +300,7 @@ impl Quantized {
             .unwrap_or(0);
         out.global_gain = (0..nbands)
             .find(|&i| out.active[i])
-            .map(|i| out.sf[i])
-            .unwrap_or(SF_OFFSET);
+            .map_or(SF_OFFSET, |i| out.sf[i]);
         out
     }
 
@@ -399,8 +398,7 @@ impl Quantized {
         self.sections[g]
             .iter()
             .find(|s| s.start <= sfb && sfb < s.end)
-            .map(|s| s.cb)
-            .unwrap_or(0)
+            .map_or(0, |s| s.cb)
     }
 }
 

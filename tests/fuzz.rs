@@ -7,7 +7,7 @@ use aac::decode::{AudioSpecificConfig, Decoder, probe};
 use aac::encode::{Encoder, EncoderConfig, Profile, Signalling, adts_frame};
 use proptest::prelude::*;
 
-/// An AudioSpecificConfig and its access units.
+/// An `AudioSpecificConfig` and its access units.
 type Stream = (Vec<u8>, Vec<Vec<u8>>);
 
 /// Valid streams to mutate: short, long and multichannel frames.

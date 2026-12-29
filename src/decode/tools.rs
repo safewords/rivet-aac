@@ -7,7 +7,7 @@
 use super::ics::{INTENSITY_HCB, INTENSITY_HCB2, Ics, NOISE_HCB};
 use crate::tables::RateTables;
 
-/// ms_mask_present and ms_used[g][sfb] of a channel pair.
+/// `ms_mask_present` and `ms_used[g][sfb]` of a channel pair.
 pub(crate) struct MsMask {
     pub present: u8,
     pub used: [[bool; super::ics::MAX_SWB]; 8],
@@ -82,7 +82,7 @@ fn scale_to(band: &mut [f32], energy: f64, nrg: i32) {
 
 /// PNS for one channel, or a pair: every noise band gets its own noise,
 /// except that a band both channels of a pair fill with noise and flag in
-/// ms_used gets the same noise in both, each at its own energy.
+/// `ms_used` gets the same noise in both, each at its own energy.
 pub(crate) fn noise(
     rt: &RateTables,
     rng: &mut Noise,
@@ -127,13 +127,13 @@ pub(crate) fn noise(
 /// Intensity stereo (12.2.3): the right channel's intensity bands are the
 /// left channel scaled by `±0.5^(0.25 * is_position)`, the sign from the
 /// codebook (15 in phase, 14 out of phase), inverted where the band's
-/// ms_used bit is set.
+/// `ms_used` bit is set.
 ///
 /// The standard is not consistent on that last point. 12.2's prose reverses
-/// the phase "if the corresponding ms_used bit is set", and 12.1.2 defines
-/// ms_mask_present 2 as ms_used "all ones"; 12.2.3's `invert_intensity()`
+/// the phase "if the corresponding `ms_used` bit is set", and 12.1.2 defines
+/// `ms_mask_present` 2 as `ms_used` "all ones"; 12.2.3's `invert_intensity()`
 /// pseudo-code tests `ms_mask_present == 1` only. This follows the prose, so
-/// a pair sent with ms_mask_present 2 inverts its intensity bands too.
+/// a pair sent with `ms_mask_present` 2 inverts its intensity bands too.
 /// (docs/PROVENANCE.md records how the inconsistency came to light.)
 pub(crate) fn intensity(rt: &RateTables, ms: &MsMask, l: &Ics, r: &mut Ics) {
     let swb = r.info.swb(rt);
@@ -161,7 +161,7 @@ pub(crate) fn intensity(rt: &RateTables, ms: &MsMask, l: &Ics, r: &mut Ics) {
 
 /// TNS (14.3, `tns_decode_frame`): per window, each filter runs an all-pole
 /// filter over its span of bands, which counts down from the top.
-/// `max_order` is TNS_MAX_ORDER (12 long, 7 short for AAC-LC).
+/// `max_order` is `TNS_MAX_ORDER` (12 long, 7 short for AAC-LC).
 pub(crate) fn tns(rt: &RateTables, ics: &mut Ics) {
     let Some(tns) = ics.tns.take() else { return };
     let short = ics.info.short();

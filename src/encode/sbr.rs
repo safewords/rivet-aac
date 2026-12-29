@@ -261,6 +261,10 @@ impl HeFrontEnd {
             pl[k] = 0.6 * pl[k] + 0.4 * l[k].norm_sqr();
             pr[k] = 0.6 * pr[k] + 0.4 * r[k].norm_sqr();
             ps[k] = 0.6 * ps[k] + 0.4 * sum.norm_sqr();
+            #[allow(
+                clippy::manual_midpoint,
+                reason = "one step of an inner loop, and the sum cannot overflow"
+            )]
             let target = 0.5 * (pl[k] + pr[k]);
             let g = if ps[k] > 1e-9 {
                 (target / ps[k]).sqrt().min(2.0)
@@ -421,6 +425,16 @@ impl SbrElement {
         ps: Option<&[Vec<[Cplx; 64]>; 2]>,
         with_header: bool,
     ) -> Bits {
+        /// A channel's grid, quantised envelopes and noise floors, invf.
+        struct Chan {
+            num_env: usize,
+            high: bool,
+            amp_res: u8,
+            env: Vec<Vec<i32>>,
+            noise: Vec<Vec<i32>>,
+            invf: Vec<u32>,
+        }
+
         let t = &self.tables;
         let (kx, m) = (t.kx, t.m);
         let la = LOOKAHEAD as usize;
@@ -438,15 +452,6 @@ impl SbrElement {
             body.put(0, 1); // bs_header_extra_2: defaults
         } else {
             body.put(0, 1);
-        }
-        // Per channel: grid, quantised envelopes and noise floors, invf.
-        struct Chan {
-            num_env: usize,
-            high: bool,
-            amp_res: u8,
-            env: Vec<Vec<i32>>,
-            noise: Vec<Vec<i32>>,
-            invf: Vec<u32>,
         }
         let mut chans = Vec::new();
         for (ch, r) in rows.iter().enumerate() {
@@ -840,7 +845,7 @@ impl PsEncoder {
         ] {
             let mut df = Bits::default();
             let mut last = 0;
-            for &v in vals.iter() {
+            for &v in vals {
                 let (len, code) = t_df.code(v - last).unwrap();
                 df.put(code, u32::from(len));
                 last = v;
@@ -863,7 +868,7 @@ impl PsEncoder {
                     w.append(&df);
                 }
             }
-            *prev = vals.clone();
+            prev.clone_from(vals);
         }
         self.frames += 1;
         w
@@ -889,7 +894,7 @@ mod tests {
     #[test]
     fn prediction_gain_tells_tones_from_noise() {
         let tone: Vec<Cplx> = (0..32)
-            .map(|n| Cplx::expi(0.7 * n as f64).scale(100.0))
+            .map(|n| Cplx::expi(0.7 * f64::from(n)).scale(100.0))
             .collect();
         let mut seed = 1u32;
         let noise: Vec<Cplx> = (0..32)

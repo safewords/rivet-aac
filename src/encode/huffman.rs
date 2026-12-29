@@ -43,7 +43,7 @@ fn tuple_index(cb: u8, vals: &[i32]) -> usize {
 /// Length of the escape sequence for magnitude `v >= 16`: N ones, a zero and
 /// an N+4 bit word, where 2^(N+4) <= v < 2^(N+5).
 fn escape_bits(v: i32) -> u32 {
-    let n = 31 - (v as u32).leading_zeros() - 4;
+    let n = (v as u32).ilog2() - 4;
     2 * n + 5
 }
 
@@ -133,7 +133,7 @@ pub(super) fn write_band(w: &mut BitWriter, cb: u8, q: &[i32]) {
                 for &v in t {
                     let a = v.abs();
                     if a >= 16 {
-                        let n = 31 - (a as u32).leading_zeros() - 4;
+                        let n = (a as u32).ilog2() - 4;
                         // N ones then the separating zero, then the N+4 bit word.
                         w.put(((1u32 << n) - 1) << 1, n + 1);
                         w.put(a as u32 - (1 << (n + 4)), n + 4);
@@ -162,7 +162,7 @@ pub(super) struct Section {
     pub end: usize,
 }
 
-/// sect_len field width and escape value: 3 bits / 7 for short windows,
+/// `sect_len` field width and escape value: 3 bits / 7 for short windows,
 /// 5 bits / 31 otherwise (Table 17).
 pub(super) fn section_len_params(short: bool) -> (u32, usize) {
     if short { (3, 7) } else { (5, 31) }
@@ -232,6 +232,7 @@ pub(super) fn write_sections(w: &mut BitWriter, sections: &[Section], short: boo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fmt::Write as _;
 
     /// The specialised band costs equal the tuple-by-tuple sum for every
     /// codebook, on random bands each codebook covers.
@@ -291,7 +292,10 @@ mod tests {
             assert_eq!(total - usize::from(len) - 1, expect.len(), "{v}");
             w.align();
             let bytes = w.into_bytes();
-            let bitstr: String = bytes.iter().map(|b| format!("{b:08b}")).collect();
+            let bitstr = bytes.iter().fold(String::new(), |mut s, b| {
+                write!(s, "{b:08b}").unwrap();
+                s
+            });
             let start = usize::from(len) + 1;
             assert_eq!(&bitstr[start..start + expect.len()], expect, "{v}");
         }

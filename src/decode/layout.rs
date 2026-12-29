@@ -2,7 +2,7 @@
 //! out in.
 //!
 //! The standard fixes the elements of each channel configuration (13818-7
-//! Table 42, 14496-3 Table 1.19) and a program_config_element names its
+//! Table 42, 14496-3 Table 1.19) and a `program_config_element` names its
 //! own; the output order is this crate's choice: the order of [`Speaker`],
 //! which is the "native" order of most multichannel PCM pipelines (front
 //! left, front right, centre, LFE, back pair, back centre, side pair).
@@ -23,7 +23,7 @@
 //! stream from this crate's encoder (which sends its side pair there, and
 //! its back pair as the surround pair) comes back in the order it went in.
 //!
-//! A program_config_element whose elements cannot be placed on distinct
+//! A `program_config_element` whose elements cannot be placed on distinct
 //! speakers by the rules of [`Layout::for_program`] (a lone side channel, a
 //! second front centre, more pairs than there are speakers for) is decoded
 //! anyway: its channels come out in the element order the PCE lists (front,
@@ -68,7 +68,7 @@ pub(crate) enum Kind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Slot {
     pub kind: Kind,
-    /// Matched by element_instance_tag for a program_config_element; for a
+    /// Matched by `element_instance_tag` for a `program_config_element`; for a
     /// channel configuration, elements are matched by their order of
     /// appearance among elements of the same kind, and this is `None`.
     pub tag: Option<u8>,
@@ -87,7 +87,7 @@ pub(crate) struct Layout {
 }
 
 impl Layout {
-    /// No layout yet: configuration 0 before its program_config_element.
+    /// No layout yet: configuration 0 before its `program_config_element`.
     pub fn pending() -> Self {
         Self {
             slots: Vec::new(),
@@ -127,8 +127,8 @@ impl Layout {
 
     /// The layout of a channel configuration, 1 to 7.
     pub fn for_configuration(config: u8) -> Result<Self> {
-        use Kind::*;
-        use Speaker::*;
+        use Kind::{Cpe, Lfe, Sce};
+        use Speaker::{BC, BL, BR, FC, FL, FR, LFE, SL, SR};
         let e = |k, s: &[Speaker]| (k, None, s.to_vec());
         let elements = match config {
             1 => vec![e(Sce, &[FC])],
@@ -163,7 +163,7 @@ impl Layout {
         Self::build(elements)
     }
 
-    /// The layout a program_config_element describes. Front elements are
+    /// The layout a `program_config_element` describes. Front elements are
     /// listed centre outwards: a single channel is the centre, the first
     /// pair the front pair and a second pair the outside front pair (sent to
     /// the side speakers, as for configuration 7). Side pairs go to the side
@@ -228,7 +228,7 @@ impl Layout {
     }
 
     fn place_program(pce: &ProgramConfig) -> Result<Self> {
-        use Speaker::*;
+        use Speaker::{BC, BL, BR, FC, FL, FR, LFE, SL, SR};
         let kind = |is_cpe: bool| if is_cpe { Kind::Cpe } else { Kind::Sce };
         let mut elements = Vec::new();
         let (mut front_sce, mut front_cpe) = (0, 0);
