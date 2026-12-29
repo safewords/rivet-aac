@@ -372,13 +372,8 @@ impl Encoder {
     ///
     /// # Errors
     ///
-    /// [`Error::Config`] for a sample rate or bit rate the profile does not
-    /// support, and for HE-AAC v2 with other than two channels.
-    ///
-    /// # Panics
-    ///
-    /// For HE-AAC with a channel count that has no channel configuration (7, or
-    /// more than 8) and a bit rate that passes.
+    /// [`Error::Config`] for a sample rate, channel count or bit rate the
+    /// profile does not support; HE-AAC v2 takes two channels only.
     pub fn with_profile(config: EncoderConfig, profile: Profile) -> Result<Self> {
         if profile == Profile::Lc {
             return Self::new(config);
@@ -419,9 +414,11 @@ impl Encoder {
             channels: core_channels,
             bitrate,
         };
-        let elements = channel_elements(core_channels)
-            .expect("a channel configuration")
-            .1;
+        let (_, elements) = channel_elements(core_channels).ok_or_else(|| {
+            Error::Config(format!(
+                "HE-AAC has no channel configuration for {core_channels} channels"
+            ))
+        })?;
         let sbr_elements: Vec<Vec<usize>> = elements
             .iter()
             .filter(|(kind, _)| *kind != ElementKind::Lfe)
