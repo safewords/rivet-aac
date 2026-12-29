@@ -3,7 +3,7 @@
 //!
 //! Input
 //! -----
-//! - **Raw access units** with the AudioSpecificConfig from the container
+//! - **Raw access units** with the `AudioSpecificConfig` from the container
 //!   (an MP4 `esds`, Matroska's CodecPrivate): [`Decoder::new_raw`], then
 //!   one access unit per [`Decoder::decode`] call.
 //! - **ADTS** (MPEG-TS, bare `.aac` files): [`Decoder::new_adts`], then
@@ -14,7 +14,7 @@
 //! What it decodes
 //! ---------------
 //! AAC-LC (audio object type 2): SCE, CPE and LFE elements, channel
-//! configurations 1 to 7 and program_config_element layouts, long, start,
+//! configurations 1 to 7 and `program_config_element` layouts, long, start,
 //! short and stop window sequences with sine and KBD window shapes, M/S and
 //! intensity stereo, PNS, TNS and pulse data; DSE and FIL elements are
 //! skipped. Output is interleaved `f32` at ±1.0 full scale, 1024 samples
@@ -24,7 +24,7 @@
 //! ---------------
 //! Channels come out in [`Speaker`] order (FL FR FC LFE BL BR BC SL SR,
 //! those present), each frame naming its speakers. Configuration 7's
-//! outside-front pair is the side pair. A program_config_element is placed
+//! outside-front pair is the side pair. A `program_config_element` is placed
 //! by its element lists; one whose elements cannot be placed on distinct
 //! speakers comes out in the order it lists them, the speakers reported as
 //! unknown.
@@ -44,7 +44,7 @@
 //! rate (twice the core's, or the core's own with the downsampled SBR tool
 //! when the configuration asks for it); an HE-AAC v2 stream's mono core
 //! comes out as two channels. SBR is recognised from the
-//! AudioSpecificConfig (explicit signalling) or from the first access unit
+//! `AudioSpecificConfig` (explicit signalling) or from the first access unit
 //! (implicit signalling: an ADTS stream, or a raw one whose configuration
 //! does not say), and parametric stereo from the configuration or from the
 //! first PS data a mono stream carries — the output turns stereo there.
@@ -87,7 +87,7 @@ pub const HE_AAC_CORE_NOTE: &str = "HE-AAC decoded as its AAC-LC core (lower ban
 /// How an HE-AAC stream was recognised.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeAac {
-    /// SBR is signalled in the AudioSpecificConfig; otherwise it was found in
+    /// SBR is signalled in the `AudioSpecificConfig`; otherwise it was found in
     /// the access units (implicit signalling).
     pub explicit: bool,
     /// Parametric stereo is signalled (HE-AAC v2), in the configuration or
@@ -104,8 +104,8 @@ pub struct HeAac {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ToolUse {
     pub frames: u64,
-    /// Channel-frames with an EIGHT_SHORT_SEQUENCE, a LONG_START or
-    /// LONG_STOP, and a KBD window shape.
+    /// Channel-frames with an `EIGHT_SHORT_SEQUENCE`, a `LONG_START` or
+    /// `LONG_STOP`, and a KBD window shape.
     pub short: u64,
     pub start_stop: u64,
     pub kbd: u64,
@@ -156,7 +156,7 @@ pub struct DecodedFrame {
     pub sample_rate: u32,
     pub channels: usize,
     /// The speaker of each channel, in slot order; `None` when the stream's
-    /// program_config_element does not place its channels and they are in
+    /// `program_config_element` does not place its channels and they are in
     /// its element order (see the module documentation).
     pub speakers: Option<Vec<Speaker>>,
 }
@@ -178,7 +178,7 @@ enum Transport {
 pub struct Decoder {
     transport: Transport,
     stream: Option<Stream>,
-    /// The AudioSpecificConfig's SBR signalling.
+    /// The `AudioSpecificConfig`'s SBR signalling.
     signalled: SbrSignal,
     /// SBR data seen in a fill element.
     implicit_sbr: bool,
@@ -251,7 +251,12 @@ impl SbrState {
 const PS_SPEAKERS: [Speaker; 2] = [Speaker::FL, Speaker::FR];
 
 impl Decoder {
-    /// A decoder for raw access units under an AudioSpecificConfig.
+    /// A decoder for raw access units under an `AudioSpecificConfig`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when the config is damaged, [`Error::Unsupported`]
+    /// when it describes a stream this crate does not decode.
     pub fn new_raw(audio_specific_config: &[u8]) -> Result<Self> {
         let asc = AudioSpecificConfig::parse(audio_specific_config)?;
         let tables = tables::for_index(asc.sampling_index).ok_or_else(|| {
@@ -280,6 +285,7 @@ impl Decoder {
     }
 
     /// A decoder for an ADTS byte stream.
+    #[must_use]
     pub fn new_adts() -> Self {
         Self::with_transport(Transport::Adts {
             pending: Vec::new(),
@@ -354,6 +360,7 @@ impl Decoder {
     /// `None` for an ADTS decoder that has not seen a header yet. An
     /// implicitly signalled HE-AAC stream is recognised on its first access
     /// unit: until that is decoded this is the core's rate.
+    #[must_use]
     pub fn sample_rate(&self) -> Option<u32> {
         self.stream.as_ref().map(|s| match &self.sbr {
             Some(sbr) => sbr.output_rate(s.sample_rate),
@@ -363,6 +370,7 @@ impl Decoder {
 
     /// The output's channel count (two for HE-AAC v2, from its mono core);
     /// `None` before the layout is known.
+    #[must_use]
     pub fn channels(&self) -> Option<usize> {
         if self.ps_output() {
             return Some(2);
@@ -375,6 +383,7 @@ impl Decoder {
 
     /// The output's speakers, in slot order; `None` before the layout is
     /// known or when the stream does not place its channels.
+    #[must_use]
     pub fn speakers(&self) -> Option<&[Speaker]> {
         if self.ps_output() {
             return Some(&PS_SPEAKERS);
@@ -393,6 +402,7 @@ impl Decoder {
     /// signalling, from the first access unit carrying SBR data for
     /// implicit signalling. The output is the full SBR (and PS) decode,
     /// unless [`Self::set_core_only`] asked for the core.
+    #[must_use]
     pub fn he_aac(&self) -> Option<HeAac> {
         (self.signalled.explicit_sbr || self.implicit_sbr).then_some(HeAac {
             explicit: self.signalled.explicit_sbr,
@@ -408,12 +418,19 @@ impl Decoder {
 
     /// The tools the stream has used so far.
     #[doc(hidden)]
+    #[must_use]
     pub fn tool_use(&self) -> ToolUse {
         self.tool_use
     }
 
     /// Decode a raw access unit, or a chunk of ADTS bytes (see the module
     /// documentation). Returns one frame per access unit decoded.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when an access unit is damaged,
+    /// [`Error::Unsupported`] when it uses a tool this crate does not
+    /// implement.
     pub fn decode(&mut self, data: &[u8]) -> Result<Vec<DecodedFrame>> {
         match &mut self.transport {
             Transport::Raw => Ok(vec![self.decode_access_unit(data)?]),
@@ -423,7 +440,7 @@ impl Decoder {
                 let mut frames = Vec::new();
                 let mut at = 0;
                 let result = loop {
-                    match self.next_adts_frame(&buf[at..]) {
+                    match Self::next_adts_frame(&buf[at..]) {
                         AdtsScan::Frame { skip, len, header } => {
                             let frame = &buf[at + skip..at + skip + len];
                             at += skip + len;
@@ -454,7 +471,7 @@ impl Decoder {
         }
     }
 
-    fn next_adts_frame(&self, buf: &[u8]) -> AdtsScan {
+    fn next_adts_frame(buf: &[u8]) -> AdtsScan {
         let mut skip = 0;
         loop {
             // Find a syncword.
@@ -543,7 +560,7 @@ impl Decoder {
         self.raw_data_block(&mut r)
     }
 
-    /// raw_data_block() (Table 12) through the tools and the filterbank.
+    /// `raw_data_block()` (Table 12) through the tools and the filterbank.
     fn raw_data_block(&mut self, r: &mut BitReader) -> Result<DecodedFrame> {
         let Some(stream) = self.stream.clone() else {
             return Err(invalid("no stream configuration"));
@@ -563,7 +580,7 @@ impl Decoder {
                     let kind = if id == 0 { Kind::Sce } else { Kind::Lfe };
                     let tag = r.read(4)? as u8;
                     let mut ics = ics::decode(r, &rt, None, false)?;
-                    let slot = self.slot(&stream, kind, tag, &mut seen)?;
+                    let slot = Self::slot(&stream, kind, tag, &mut seen)?;
                     self.tool_use.channel(&ics);
                     tools::noise(&rt, &mut self.noise, &mut ics, None);
                     tools::tns(&rt, &mut ics);
@@ -591,7 +608,7 @@ impl Decoder {
                                 }
                             }
                             2 => {
-                                for row in ms.used.iter_mut() {
+                                for row in &mut ms.used {
                                     row.fill(true);
                                 }
                             }
@@ -607,7 +624,7 @@ impl Decoder {
                             ics::decode(r, &rt, None, false)?,
                         )
                     };
-                    let slot = self.slot(&stream, Kind::Cpe, tag, &mut seen)?;
+                    let slot = Self::slot(&stream, Kind::Cpe, tag, &mut seen)?;
                     self.tool_use.channel(&left);
                     self.tool_use.channel(&right);
                     if common {
@@ -785,13 +802,7 @@ impl Decoder {
     }
 
     /// The output channels of the next element of `kind` with `tag`.
-    fn slot(
-        &self,
-        stream: &Stream,
-        kind: Kind,
-        tag: u8,
-        seen: &mut [usize; 3],
-    ) -> Result<Vec<usize>> {
+    fn slot(stream: &Stream, kind: Kind, tag: u8, seen: &mut [usize; 3]) -> Result<Vec<usize>> {
         let nth = &mut seen[kind as usize];
         let slot = stream.layout.slot(kind, tag, *nth).ok_or_else(|| {
             invalid(format!(
@@ -922,8 +933,13 @@ enum AdtsScan {
 }
 
 /// Decode the first access unit of a stream to learn what it is: its output
-/// rate, layout and whether it is HE-AAC. `asc` is the AudioSpecificConfig
+/// rate, layout and whether it is HE-AAC. `asc` is the `AudioSpecificConfig`
 /// for raw access units, `None` for ADTS.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] when `first` holds no complete access unit, and those of
+/// [`Decoder::new_raw`] and [`Decoder::decode`].
 pub fn probe(asc: Option<&[u8]>, first: &[u8]) -> Result<StreamInfo> {
     let mut d = match asc {
         Some(a) => Decoder::new_raw(a)?,

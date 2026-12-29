@@ -1,6 +1,6 @@
 //! Sampling-rate dependent tables of ISO/IEC 13818-7:2004: the
-//! sampling_frequency_index (Table 35), the scalefactor band offsets
-//! (Tables 45 to 57) and TNS_MAX_BANDS (Table 33).
+//! `sampling_frequency_index` (Table 35), the scalefactor band offsets
+//! (Tables 45 to 57) and `TNS_MAX_BANDS` (Table 33).
 
 /// Scalefactor band offsets for long windows at 44.1 and 48 kHz (Table 45):
 /// 49 bands, the last entry closing the final band at 1024.
@@ -75,8 +75,8 @@ const SWB_LONG_96: [u16; 42] = [
 /// Short windows at 88.2 and 96 kHz (Table 57): 12 bands.
 const SWB_SHORT_96: [u16; 13] = [0, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 92, 128];
 
-/// TNS_MAX_BANDS for AAC-LC, `(long windows, short windows)`, by
-/// sampling_frequency_index (Table 33; index 12, 7350 Hz, takes 8 kHz's).
+/// `TNS_MAX_BANDS` for AAC-LC, `(long windows, short windows)`, by
+/// `sampling_frequency_index` (Table 33; index 12, 7350 Hz, takes 8 kHz's).
 const TNS_MAX_BANDS: [(u8, u8); 13] = [
     (31, 9),
     (31, 9),
@@ -93,9 +93,9 @@ const TNS_MAX_BANDS: [(u8, u8); 13] = [
     (39, 14),
 ];
 
-/// Sampling frequencies by sampling_frequency_index (Table 35; index 12,
+/// Sampling frequencies by `sampling_frequency_index` (Table 35; index 12,
 /// 7350 Hz, is ISO/IEC 14496-3's addition). Indices 13 and 14 are reserved
-/// and 15 escapes to an explicit frequency in the AudioSpecificConfig.
+/// and 15 escapes to an explicit frequency in the `AudioSpecificConfig`.
 pub const SAMPLING_FREQUENCIES: [u32; 13] = [
     96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025, 8_000,
     7_350,
@@ -106,18 +106,19 @@ pub const SAMPLING_FREQUENCIES: [u32; 13] = [
 pub struct RateTables {
     /// The nominal rate of the index, Hz.
     pub rate: u32,
-    /// sampling_frequency_index (Table 35).
+    /// `sampling_frequency_index` (Table 35).
     pub index: u8,
     /// Scalefactor band offsets for long windows, 0 to 1024.
     pub swb_long: &'static [u16],
     /// Scalefactor band offsets for short windows, 0 to 128.
     pub swb_short: &'static [u16],
-    /// TNS_MAX_BANDS for long and short windows, AAC-LC (Table 33).
+    /// `TNS_MAX_BANDS` for long and short windows, AAC-LC (Table 33).
     pub tns_max_bands: (u8, u8),
 }
 
 impl RateTables {
     /// Scalefactor bands in a long (`false`) or short (`true`) window.
+    #[must_use]
     pub fn num_swb(&self, short: bool) -> usize {
         if short {
             self.swb_short.len() - 1
@@ -127,7 +128,8 @@ impl RateTables {
     }
 }
 
-/// The tables for a sampling_frequency_index, or `None` for a reserved one.
+/// The tables for a `sampling_frequency_index`, or `None` for a reserved one.
+#[must_use]
 pub fn for_index(index: u8) -> Option<RateTables> {
     let t = |swb_long: &'static [u16], swb_short: &'static [u16], tns_long, tns_short| {
         Some(RateTables {
@@ -154,13 +156,15 @@ pub fn for_index(index: u8) -> Option<RateTables> {
 }
 
 /// The tables for a sampling rate that has an index of its own.
+#[must_use]
 pub fn for_rate(rate: u32) -> Option<RateTables> {
     let index = SAMPLING_FREQUENCIES.iter().position(|&r| r == rate)?;
     for_index(index as u8)
 }
 
-/// The sampling_frequency_index whose tables a decoder uses for a rate that
+/// The `sampling_frequency_index` whose tables a decoder uses for a rate that
 /// has none of its own (Table 38, "Sampling frequency mapping").
+#[must_use]
 pub fn index_for_explicit_rate(rate: u32) -> u8 {
     const BOUNDS: [(u32, u8); 11] = [
         (92_017, 0),

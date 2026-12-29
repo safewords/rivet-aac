@@ -20,7 +20,7 @@ pub(crate) struct Filterbank {
 #[derive(Clone)]
 pub(crate) struct ChannelState {
     overlap: Vec<f32>,
-    /// window_shape of the previous frame; `None` before the first, when the
+    /// `window_shape` of the previous frame; `None` before the first, when the
     /// left half takes the current shape (15.3.2).
     prev_shape: Option<u8>,
 }

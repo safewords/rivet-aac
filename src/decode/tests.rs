@@ -211,7 +211,7 @@ fn malformed_input_is_an_error_not_a_panic() {
             match rnd() % 3 {
                 0 => bad.truncate(rnd() as usize % (au.len() + 1)),
                 1 => {
-                    for _ in 0..1 + rnd() % 4 {
+                    for _ in 0..=(rnd() % 4) {
                         let i = rnd() as usize % bad.len().max(1);
                         if let Some(b) = bad.get_mut(i) {
                             *b ^= 1 << (rnd() % 8);
@@ -229,7 +229,7 @@ fn malformed_input_is_an_error_not_a_panic() {
 }
 
 /// A fill element whose escaped count is 0 carries 14 bytes (cnt 15 plus
-/// esc_count 0 minus 1): no arithmetic overflow on the way.
+/// `esc_count` 0 minus 1): no arithmetic overflow on the way.
 #[test]
 fn a_fill_element_with_a_zero_escape_count_is_skipped() {
     // FIL (110) cnt 15 (1111) esc_count 0, 14 zero bytes, END (111).
@@ -679,7 +679,7 @@ fn he_aac_multichannel_round_trips() {
             if c == 3 {
                 sine(60.0, 0.3, rate, len)
             } else {
-                low_tones(rate, len, 0.5 + 0.1 * c as f64)
+                low_tones(rate, len, 0.5 + 0.1 * f64::from(c))
             }
         })
         .collect();

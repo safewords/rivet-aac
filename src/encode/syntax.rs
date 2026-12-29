@@ -1,19 +1,19 @@
 //! Bitstream syntax writers (ISO/IEC 13818-7 subclause 6.3 and ISO/IEC
-//! 14496-3 subclause 1.6.2.1 / 4.4.1): raw_data_block elements, the
-//! AudioSpecificConfig and the ADTS header.
+//! 14496-3 subclause 1.6.2.1 / 4.4.1): `raw_data_block` elements, the
+//! `AudioSpecificConfig` and the ADTS header.
 
 use super::bits::BitWriter;
 use super::huffman;
 use super::quant::{ChannelFrame, Layout, Quantized};
 
-/// id_syn_ele values (Table 36).
+/// `id_syn_ele` values (Table 36).
 pub(super) const ID_SCE: u32 = 0;
 pub(super) const ID_CPE: u32 = 1;
 pub(super) const ID_LFE: u32 = 3;
 pub(super) const ID_FIL: u32 = 6;
 pub(super) const ID_END: u32 = 7;
 
-/// ics_info() length in bits.
+/// `ics_info()` length in bits.
 pub(super) fn ics_info_bits(layout: &Layout) -> usize {
     if layout.short() {
         1 + 2 + 1 + 4 + 7
@@ -29,10 +29,10 @@ pub(super) fn ics_info_bits(layout: &Layout) -> usize {
 /// a coefficient's magnitude into the pulse tool, which restores it exactly.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Exercise {
-    /// Signal window_shape 1 (KBD) in every frame (but an LFE's, which
+    /// Signal `window_shape` 1 (KBD) in every frame (but an LFE's, which
     /// 13818-7 subclause 8.4 keeps at the sine window).
     pub kbd_windows: bool,
-    /// Carry up to four coefficients of each long window in pulse_data().
+    /// Carry up to four coefficients of each long window in `pulse_data()`.
     pub pulses: bool,
 }
 
@@ -49,7 +49,7 @@ pub(super) fn write_ics_info(w: &mut BitWriter, layout: &Layout, max_sfb: usize,
     }
 }
 
-/// individual_channel_stream(common_window).
+/// `individual_channel_stream(common_window)`.
 pub(super) fn write_ics(
     w: &mut BitWriter,
     cf: &ChannelFrame,
@@ -152,7 +152,7 @@ fn pulse_candidates(qz: &Quantized, layout: &Layout) -> Vec<(usize, i32)> {
     out
 }
 
-/// The ms_mask_present value and mask for a channel pair: 0 (no M/S), 2
+/// The `ms_mask_present` value and mask for a channel pair: 0 (no M/S), 2
 /// (every band) or 1 (explicit mask).
 pub(super) fn ms_mask_mode(ms: &[bool], layout: &Layout, max_sfb: usize) -> u32 {
     let nswb = layout.num_swb();
@@ -199,17 +199,17 @@ pub(super) fn write_ms_mask(
     }
 }
 
-/// Bits of a fill_element() carrying `payload` bytes (subclause 8.7): the
+/// Bits of a `fill_element()` carrying `payload` bytes (subclause 8.7): the
 /// 4-bit count, its 8-bit escape from 15 bytes on, and the payload.
 pub(super) fn fill_element_bits(payload: usize) -> usize {
     3 + 4 + if payload >= 15 { 8 } else { 0 } + 8 * payload
 }
 
-/// Largest payload one fill_element() can carry (count 15 + esc_count 255 - 1).
+/// Largest payload one `fill_element()` can carry (count 15 + `esc_count` 255 - 1).
 pub(super) const MAX_FILL_PAYLOAD: usize = 269;
 
-/// fill_element() with an EXT_FILL_DATA extension_payload(): the type
-/// nibble, the '0000' fill_nibble, then `payload - 1` bytes of '10100101'.
+/// `fill_element()` with an `EXT_FILL_DATA` `extension_payload()`: the type
+/// nibble, the '0000' `fill_nibble`, then `payload - 1` bytes of '10100101'.
 pub(super) fn write_fill_element(w: &mut BitWriter, payload: usize) {
     debug_assert!(payload <= MAX_FILL_PAYLOAD);
     w.put(ID_FIL, 3);
@@ -228,17 +228,18 @@ pub(super) fn write_fill_element(w: &mut BitWriter, payload: usize) {
     }
 }
 
-/// AudioSpecificConfig for AAC-LC (ISO/IEC 14496-3 1.6.2.1 and
-/// GASpecificConfig 4.4.1): audioObjectType 2, the sampling frequency
+/// `AudioSpecificConfig` for AAC-LC (ISO/IEC 14496-3 1.6.2.1 and
+/// `GASpecificConfig` 4.4.1): audioObjectType 2, the sampling frequency
 /// index, the channel configuration, then frameLengthFlag (1024-sample
 /// frames), dependsOnCoreCoder and extensionFlag, all zero.
+#[must_use]
 pub fn audio_specific_config(sampling_index: u8, channel_configuration: u8) -> [u8; 2] {
     let v: u16 =
         (2 << 11) | (u16::from(sampling_index) << 7) | (u16::from(channel_configuration) << 3);
     v.to_be_bytes()
 }
 
-/// The AudioSpecificConfig of an HE-AAC (or, with `ps`, HE-AAC v2) stream
+/// The `AudioSpecificConfig` of an HE-AAC (or, with `ps`, HE-AAC v2) stream
 /// whose AAC-LC core has `sampling_index` and `channel_configuration` and
 /// whose output runs at `rate` (ISO/IEC 14496-3 1.6.2.1, 1.6.5, 1.6.6).
 pub(super) fn he_aac_audio_specific_config(
@@ -248,7 +249,7 @@ pub(super) fn he_aac_audio_specific_config(
     ps: bool,
     signalling: super::Signalling,
 ) -> Vec<u8> {
-    use super::Signalling::*;
+    use super::Signalling::{Hierarchical, Implicit};
     let core = audio_specific_config(sampling_index, channel_configuration);
     if signalling == Implicit {
         return core.to_vec();
@@ -258,32 +259,29 @@ pub(super) fn he_aac_audio_specific_config(
         .position(|&r| r == rate)
         .expect("an HE-AAC rate has an index") as u32;
     let mut w = BitWriter::with_capacity(8);
-    match signalling {
-        Hierarchical => {
-            w.put(if ps { 29 } else { 5 }, 5); // audioObjectType: PS or SBR
-            w.put(u32::from(sampling_index), 4);
-            w.put(u32::from(channel_configuration), 4);
-            w.put(ext_index, 4); // extensionSamplingFrequencyIndex
-            w.put(2, 5); // the core's audioObjectType: AAC-LC
-            w.put(0, 3); // GASpecificConfig: frameLengthFlag, dependsOnCoreCoder, extensionFlag
-        }
-        _ => {
-            w.put(u32::from(u16::from_be_bytes(core)) >> 3, 13);
-            w.put(0, 3);
-            w.put(0x2b7, 11); // syncExtensionType
-            w.put(5, 5); // extensionAudioObjectType: SBR
-            w.put(1, 1); // sbrPresentFlag
-            w.put(ext_index, 4);
-            if ps {
-                w.put(0x548, 11); // syncExtensionType
-                w.put(1, 1); // psPresentFlag
-            } else if channel_configuration == 1 {
-                // A mono core with SBR alone: say there is no PS, so a
-                // decoder need not keep a stereo output ready for one (PS
-                // could otherwise turn up in the SBR extension data).
-                w.put(0x548, 11); // syncExtensionType
-                w.put(0, 1); // psPresentFlag
-            }
+    if signalling == Hierarchical {
+        w.put(if ps { 29 } else { 5 }, 5); // audioObjectType: PS or SBR
+        w.put(u32::from(sampling_index), 4);
+        w.put(u32::from(channel_configuration), 4);
+        w.put(ext_index, 4); // extensionSamplingFrequencyIndex
+        w.put(2, 5); // the core's audioObjectType: AAC-LC
+        w.put(0, 3); // GASpecificConfig: frameLengthFlag, dependsOnCoreCoder, extensionFlag
+    } else {
+        w.put(u32::from(u16::from_be_bytes(core)) >> 3, 13);
+        w.put(0, 3);
+        w.put(0x2b7, 11); // syncExtensionType
+        w.put(5, 5); // extensionAudioObjectType: SBR
+        w.put(1, 1); // sbrPresentFlag
+        w.put(ext_index, 4);
+        if ps {
+            w.put(0x548, 11); // syncExtensionType
+            w.put(1, 1); // psPresentFlag
+        } else if channel_configuration == 1 {
+            // A mono core with SBR alone: say there is no PS, so a
+            // decoder need not keep a stereo output ready for one (PS
+            // could otherwise turn up in the SBR extension data).
+            w.put(0x548, 11); // syncExtensionType
+            w.put(0, 1); // psPresentFlag
         }
     }
     w.align();
@@ -292,7 +290,12 @@ pub(super) fn he_aac_audio_specific_config(
 
 /// The 7-byte ADTS header (ISO/IEC 13818-7 6.2, no CRC) for one raw data
 /// block of `payload_len` bytes. `buffer_fullness` is the 11-bit
-/// adts_buffer_fullness (0x7FF for a variable-rate stream).
+/// `adts_buffer_fullness` (0x7FF for a variable-rate stream).
+///
+/// # Panics
+///
+/// When the frame is 8192 bytes or more: `frame_length` has 13 bits.
+#[must_use]
 pub fn adts_header(
     sampling_index: u8,
     channel_configuration: u8,
@@ -328,6 +331,7 @@ pub fn adts_header(
 
 /// Prefix a raw data block with its ADTS header (for MPEG-TS, which carries
 /// AAC as ADTS).
+#[must_use]
 pub fn adts_frame(sampling_index: u8, channel_configuration: u8, raw: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(raw.len() + 7);
     out.extend_from_slice(&adts_header(

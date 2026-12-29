@@ -7,6 +7,7 @@
 use std::f64::consts::PI;
 
 /// `W_SIN(n) = sin(pi / N * (n + 1/2))`.
+#[must_use]
 pub fn sine(n: usize) -> Vec<f32> {
     (0..n)
         .map(|i| (PI / n as f64 * (i as f64 + 0.5)).sin() as f32)
@@ -17,6 +18,7 @@ pub fn sine(n: usize) -> Vec<f32> {
 /// the running sum of the Kaiser-Bessel kernel
 /// `W'(k) = I0(pi * alpha * sqrt(1 - ((k - N/4) / (N/4))^2)) / I0(pi * alpha)`
 /// for `0 <= k <= N/2`, normalised by its total.
+#[must_use]
 pub fn kbd(n: usize, alpha: f64) -> Vec<f32> {
     let quarter = n as f64 / 4.0;
     let kernel: Vec<f64> = (0..=n / 2)
@@ -39,6 +41,7 @@ pub fn kbd(n: usize, alpha: f64) -> Vec<f32> {
 
 /// The KBD window a transform length uses: alpha 4 for the long window,
 /// 6 for the short one.
+#[must_use]
 pub fn kbd_for(n: usize) -> Vec<f32> {
     kbd(n, if n == 256 { 6.0 } else { 4.0 })
 }
@@ -50,7 +53,7 @@ fn bessel_i0(x: f64) -> f64 {
     let mut term = 1.0;
     let half = x / 2.0;
     for k in 1..200 {
-        term *= half / k as f64;
+        term *= half / f64::from(k);
         let t2 = term * term;
         sum += t2;
         if t2 < sum * 1e-17 {

@@ -1,5 +1,5 @@
-//! One individual_channel_stream (ISO/IEC 13818-7 Tables 15 to 21): its
-//! ics_info, section data, scalefactors, pulse and TNS data and spectral
+//! One `individual_channel_stream` (ISO/IEC 13818-7 Tables 15 to 21): its
+//! `ics_info`, section data, scalefactors, pulse and TNS data and spectral
 //! data, decoded to a dequantised, rescaled and de-interleaved spectrum
 //! (clauses 9 to 11). Bands coded with the intensity or noise codebooks are
 //! left at zero here: they need the other channel of the pair, or the
@@ -30,7 +30,7 @@ pub(crate) const INTENSITY_HCB: u8 = 15;
 /// Scalefactor bands a window can have (51 at 32 kHz long is the most).
 pub(crate) const MAX_SWB: usize = 64;
 
-/// ics_info() (Table 15).
+/// `ics_info()` (Table 15).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct IcsInfo {
     pub window_sequence: u8,
@@ -115,7 +115,7 @@ pub(crate) struct TnsFilter {
     pub parcor: Vec<f32>,
 }
 
-/// tns_data() for every window of the frame.
+/// `tns_data()` for every window of the frame.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Tns {
     pub windows: Vec<Vec<TnsFilter>>,
@@ -169,10 +169,10 @@ impl Tns {
     }
 }
 
-/// A decoded individual_channel_stream.
+/// A decoded `individual_channel_stream`.
 pub(crate) struct Ics {
     pub info: IcsInfo,
-    /// sfb_cb[g][sfb].
+    /// `sfb_cb[g][sfb]`.
     pub sfb_cb: [[u8; MAX_SWB]; 8],
     /// Per band: the scalefactor, the intensity position or the noise
     /// energy, by the band's codebook.
@@ -208,7 +208,7 @@ fn pow43(q: i32) -> f32 {
     if q < 0 { -m } else { m }
 }
 
-/// `2^(0.25 * (sf - 100))` (subclause 11.3.3, SF_OFFSET 100).
+/// `2^(0.25 * (sf - 100))` (subclause 11.3.3, `SF_OFFSET` 100).
 fn sf_gain(sf: i32) -> f32 {
     static TABLE: OnceLock<Vec<f32>> = OnceLock::new();
     let t = TABLE.get_or_init(|| {
@@ -219,8 +219,8 @@ fn sf_gain(sf: i32) -> f32 {
     t[sf as usize]
 }
 
-/// Decode individual_channel_stream(common_window) (Table 16). `common` is
-/// the channel pair's shared ics_info, when there is one; `intensity`
+/// Decode `individual_channel_stream(common_window)` (Table 16). `common` is
+/// the channel pair's shared `ics_info`, when there is one; `intensity`
 /// allows the intensity codebooks (only the second channel of a pair with a
 /// common window may use them).
 pub(crate) fn decode(

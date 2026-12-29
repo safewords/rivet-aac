@@ -1,7 +1,7 @@
 //! AAC-LC, HE-AAC and HE-AAC v2 encoder, written in this crate from the standards (ISO/IEC 13818-7
 //! and ISO/IEC 14496-3) and the published literature cited in each module;
-//! see `docs/PROVENANCE.md`. Output is raw access units (one raw_data_block
-//! each) plus the AudioSpecificConfig for the MP4 `esds`; [`adts_frame`]
+//! see `docs/PROVENANCE.md`. Output is raw access units (one `raw_data_block`
+//! each) plus the `AudioSpecificConfig` for the MP4 `esds`; [`adts_frame`]
 //! wraps an access unit for MPEG-TS or a bare `.aac` file.
 //!
 //! Scope
@@ -35,7 +35,7 @@
 //! block-switching decision for frame `k` looks at the 1024 samples centred
 //! on `1024k` — the span its eight short windows cover — and also needs
 //! frame `k+1`'s, since a long frame before a short one must be a
-//! LONG_START; so the encoder holds one frame of lookahead internally.
+//! `LONG_START`; so the encoder holds one frame of lookahead internally.
 //! Access unit `k` is the `k`-th 1024 samples of the decoded stream; the
 //! priming is for the container to signal (an MP4 edit list).
 
@@ -95,6 +95,7 @@ pub struct EncoderConfig {
 /// lowest of them at or above it (so no bandwidth is lost), multiples of
 /// 11.025 kHz staying in the 44.1 kHz family; never below 8 kHz and never
 /// above 48 kHz.
+#[must_use]
 pub fn coding_rate(input_rate: u32) -> u32 {
     if SUPPORTED_RATES.contains(&input_rate) {
         return input_rate;
@@ -113,6 +114,7 @@ pub fn coding_rate(input_rate: u32) -> u32 {
 
 /// Default bit rate for a channel count: 64 kb/s mono, 128 kb/s stereo,
 /// 384 kb/s 5.1, 512 kb/s 7.1, and 64 kb/s per extra main channel between.
+#[must_use]
 pub fn default_bitrate(channels: u8) -> u32 {
     match channels {
         1 => 64_000,
@@ -141,7 +143,7 @@ pub enum Profile {
 /// half): other input is the caller's to resample.
 pub const HE_AAC_RATES: [u32; 3] = [48_000, 44_100, 32_000];
 
-/// How an HE-AAC stream's AudioSpecificConfig signals SBR and PS
+/// How an HE-AAC stream's `AudioSpecificConfig` signals SBR and PS
 /// (ISO/IEC 14496-3 1.6.5 and 1.6.6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Signalling {
@@ -160,6 +162,7 @@ pub enum Signalling {
 /// The default bit rate of an HE-AAC profile: 32 kb/s mono and 48 kb/s
 /// stereo for HE-AAC (16 kb/s more per further main channel), 32 kb/s for
 /// HE-AAC v2.
+#[must_use]
 pub fn default_he_aac_bitrate(profile: Profile, channels: u8) -> u32 {
     match profile {
         Profile::Lc => default_bitrate(channels),
@@ -177,6 +180,7 @@ pub fn default_he_aac_bitrate(profile: Profile, channels: u8) -> u32 {
 /// channel per frame: 288 kb/s a channel at 48 kHz, 144 kb/s at 24 kHz,
 /// 48 kb/s at 8 kHz).
 /// The LFE channel is not a main channel.
+#[must_use]
 pub fn bitrate_range(rate: u32, channels: u8) -> (u32, u32) {
     let main = u64::from(channels) - u64::from(channels >= 6);
     (
@@ -213,7 +217,7 @@ type ElementSlots = (ElementKind, [usize; 2]);
 /// pair and its back pair as the surround pair, so both pairs keep their
 /// front-to-back order.
 fn channel_elements(channels: u8) -> Option<(u8, Vec<ElementSlots>)> {
-    use ElementKind::*;
+    use ElementKind::{Cpe, Lfe, Sce};
     let e = match channels {
         1 => (1, vec![(Sce, [0, 0])]),
         2 => (2, vec![(Cpe, [0, 1])]),
@@ -342,6 +346,15 @@ struct HeAac {
 
 impl Encoder {
     /// An AAC-LC encoder.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`] for a sample rate, channel count or bit rate the
+    /// encoder does not support.
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "the public signature, the same as `with_profile`"
+    )]
     pub fn new(config: EncoderConfig) -> Result<Self> {
         let rate = config.sample_rate;
         if !SUPPORTED_RATES.contains(&rate) {
@@ -349,13 +362,23 @@ impl Encoder {
                 "the AAC encoder codes at {SUPPORTED_RATES:?} Hz, not {rate} Hz: resample to coding_rate({rate})"
             )));
         }
-        Self::core(config, None)
+        Self::core(&config, None)
     }
 
     /// An encoder of `profile`. For HE-AAC and HE-AAC v2 `config` is the
     /// input: its rate one of [`HE_AAC_RATES`] (the core runs at half),
     /// its bit rate the whole stream's (0 picks [`default_he_aac_bitrate`]);
     /// HE-AAC v2 takes stereo input only.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`] for a sample rate or bit rate the profile does not
+    /// support, and for HE-AAC v2 with other than two channels.
+    ///
+    /// # Panics
+    ///
+    /// For HE-AAC with a channel count that has no channel configuration (7, or
+    /// more than 8) and a bit rate that passes.
     pub fn with_profile(config: EncoderConfig, profile: Profile) -> Result<Self> {
         if profile == Profile::Lc {
             return Self::new(config);
@@ -418,7 +441,7 @@ impl Encoder {
             &sbr_elements,
             bitrate / main,
         );
-        let mut enc = Self::core(core_config, Some(32 * front.kx()))?;
+        let mut enc = Self::core(&core_config, Some(32 * front.kx()))?;
         enc.he = Some(Box::new(HeAac {
             profile,
             rate,
@@ -431,7 +454,7 @@ impl Encoder {
 
     /// The AAC-LC encoder: `max_line` overrides the bandwidth (an HE-AAC
     /// core stops at the SBR crossover).
-    fn core(config: EncoderConfig, max_line_override: Option<usize>) -> Result<Self> {
+    fn core(config: &EncoderConfig, max_line_override: Option<usize>) -> Result<Self> {
         let rate = config.sample_rate;
         let tables = tables::for_rate(rate).expect("every coded rate has tables");
         let (channel_configuration, layout) =
@@ -537,16 +560,18 @@ impl Encoder {
         })
     }
 
-    /// The AudioSpecificConfig (ISO/IEC 14496-3 1.6.2.1) for the MP4 `esds`:
+    /// The `AudioSpecificConfig` (ISO/IEC 14496-3 1.6.2.1) for the MP4 `esds`:
     /// the AAC-LC (core) configuration; an HE-AAC stream signals SBR and PS
     /// implicitly with it. [`Self::audio_specific_config_with`] writes the
     /// explicit forms.
+    #[must_use]
     pub fn audio_specific_config(&self) -> [u8; 2] {
         self.asc
     }
 
-    /// The AudioSpecificConfig with SBR and PS signalled as `signalling`
+    /// The `AudioSpecificConfig` with SBR and PS signalled as `signalling`
     /// asks; for AAC-LC always the plain configuration.
+    #[must_use]
     pub fn audio_specific_config_with(&self, signalling: Signalling) -> Vec<u8> {
         let Some(he) = &self.he else {
             return self.asc.to_vec();
@@ -562,22 +587,26 @@ impl Encoder {
 
     /// The rate the AAC-LC (core) stream is coded at: the input's for
     /// AAC-LC, half of it for HE-AAC.
+    #[must_use]
     pub fn coding_rate(&self) -> u32 {
         self.tables.rate
     }
 
     /// The profile this encoder produces.
+    #[must_use]
     pub fn profile(&self) -> Profile {
         self.he.as_ref().map_or(Profile::Lc, |h| h.profile)
     }
 
     /// The input and decoded output rate (the timescale of an MP4 track).
+    #[must_use]
     pub fn sample_rate(&self) -> u32 {
         self.he.as_ref().map_or(self.tables.rate, |h| h.rate)
     }
 
     /// Output samples per channel each access unit decodes to: 1024 for
     /// AAC-LC, 2048 for HE-AAC.
+    #[must_use]
     pub fn frame_samples(&self) -> usize {
         if self.he.is_some() {
             2 * FRAME_SAMPLES
@@ -588,6 +617,7 @@ impl Encoder {
 
     /// Priming samples at the start of the decoded output, at the output
     /// rate: [`ENCODER_DELAY`] for AAC-LC, [`HE_AAC_DELAY`] for HE-AAC.
+    #[must_use]
     pub fn delay(&self) -> u32 {
         if self.he.is_some() {
             HE_AAC_DELAY
@@ -596,18 +626,21 @@ impl Encoder {
         }
     }
 
-    /// sampling_frequency_index, for an ADTS header.
+    /// `sampling_frequency_index`, for an ADTS header.
+    #[must_use]
     pub fn sampling_index(&self) -> u8 {
         self.tables.index
     }
 
     /// The channel configuration signalled in the ASC / ADTS header.
+    #[must_use]
     pub fn channel_configuration(&self) -> u8 {
         self.channel_configuration
     }
 
     /// The configured (input) channel count: for HE-AAC v2 two, though the
     /// core is mono.
+    #[must_use]
     pub fn channels(&self) -> u8 {
         self.he.as_ref().map_or(self.channels, |h| h.channels)
     }
@@ -1174,7 +1207,7 @@ fn two_mut<T>(v: &mut [T], a: usize, b: usize) -> (&mut T, &mut T) {
 /// when that needs fewer bits by the perceptual-entropy estimate.
 ///
 /// The decoder rebuilds L = M + S and R = M - S, so noise in M and S adds up
-/// in both outputs. Giving M and S each half of min(thr_L, thr_R) keeps the
+/// in both outputs. Giving M and S each half of `min(thr_L, thr_R)` keeps the
 /// reconstructed L and R within their own thresholds — M/S is never allowed
 /// to buy bits with audible noise.
 fn decide_ms(a: &mut ChannelFrame, b: &mut ChannelFrame) -> Vec<bool> {
@@ -1189,6 +1222,10 @@ fn decide_ms(a: &mut ChannelFrame, b: &mut ChannelFrame) -> Vec<bool> {
             let r = layout.band(g, sfb);
             let (mut em, mut es) = (0.0f32, 0.0f32);
             for k in r.clone() {
+                #[allow(
+                    clippy::manual_midpoint,
+                    reason = "one step of an inner loop, and the sum cannot overflow"
+                )]
                 let m = 0.5 * (a.coef[k] + b.coef[k]);
                 let s = 0.5 * (a.coef[k] - b.coef[k]);
                 em += m * m;
@@ -1202,7 +1239,12 @@ fn decide_ms(a: &mut ChannelFrame, b: &mut ChannelFrame) -> Vec<bool> {
                 used[i] = true;
                 for k in r {
                     let (l, rr) = (a.coef[k], b.coef[k]);
-                    a.coef[k] = 0.5 * (l + rr);
+                    #[allow(
+                        clippy::manual_midpoint,
+                        reason = "one step of an inner loop, and the sum cannot overflow"
+                    )]
+                    let m = 0.5 * (l + rr);
+                    a.coef[k] = m;
                     b.coef[k] = 0.5 * (l - rr);
                 }
                 a.thr[i] = tms;
@@ -1219,7 +1261,7 @@ fn decide_ms(a: &mut ChannelFrame, b: &mut ChannelFrame) -> Vec<bool> {
 }
 
 /// The 2048-sample analysis window of a long window sequence. Every window
-/// half this encoder uses is a sine half (it always signals window_shape 0),
+/// half this encoder uses is a sine half (it always signals `window_shape` 0),
 /// so the previous frame's shape never changes the left half.
 pub(crate) fn long_window(seq: WindowSequence, long: &[f32], short: &[f32]) -> Vec<f32> {
     let mut w = vec![0.0f32; 2048];

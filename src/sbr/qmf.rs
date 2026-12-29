@@ -480,7 +480,7 @@ mod tests {
             .map(|k| {
                 let (mut re, mut im) = (0.0, 0.0);
                 for (n, &un) in u.iter().enumerate() {
-                    let p = PI / 64.0 * (k as f64 + 0.5) * (2.0 * n as f64 - 0.5);
+                    let p = PI / 64.0 * (f64::from(k) + 0.5) * (2.0 * n as f64 - 0.5);
                     re += un * 2.0 * p.cos();
                     im += un * 2.0 * p.sin();
                 }
