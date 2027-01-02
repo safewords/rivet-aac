@@ -232,6 +232,20 @@ black-box oracle and its encoder made the AAC-LC matrix; ISO's AAC-LC
 conformance streams and faad2 replaced them (which also brought HE-AAC into
 the black-box comparison), and the committed streams were remade without it.
 
+## Committing
+
+Formatting, clippy (with its pedantic lints) and the tests are checked before
+a commit, so that what is pushed has passed them. Turn the hook on once in
+each clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+It runs the commands in [`.githooks/checks`](.githooks/checks) when a commit
+stages something they could judge, and refuses the commit at the first that
+fails.
+
 ## Provenance and licensing
 
 Written from the standards' text and published literature; **no AAC
